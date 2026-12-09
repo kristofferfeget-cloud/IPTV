@@ -20,6 +20,7 @@ const AUTH_COOKIE = 'sendetid_auth';
 // versjon brukes av nettleseren til å oppdage at en ny utgave er lagt ut
 const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice(0, 12);
 const users = createUsers({ dataDir: DATA_DIR, usersEnv: process.env.USERS, secret: process.env.SESSION_SECRET });
+epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 
 const PUBLIC = path.join(__dirname, 'public');
 const VENDOR = {
