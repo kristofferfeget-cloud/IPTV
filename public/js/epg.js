@@ -28,16 +28,30 @@ export class Epg extends EventTarget {
 
   emit(type) { this.dispatchEvent(new Event(type)); }
 
+  // serveren glemmer guiden ved omstart (404): last den inn på nytt i stedet for å feile
+  async call(fn, fallback) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err.status === 404 && this.status === 'ready' && !this.reloading) {
+        this.reloading = true;
+        this.start().finally(() => { this.reloading = false; });
+      }
+      if (fallback !== undefined) return fallback;
+      throw err;
+    }
+  }
+
   async start(force = false) {
     if (!this.lib.epgUrl) { this.status = 'off'; this.emit('status'); return; }
-    this.status = 'loading';
-    this.emit('status');
+    const quiet = this.status === 'ready' && !force;
+    if (!quiet) { this.status = 'loading'; this.emit('status'); }
     try {
       let st = await api.epgLoad(this.lib.epgUrl, force);
       this.key = st.key;
       while (st.status === 'loading' || st.status === 'idle' || (force && st.status === 'refreshing')) {
         this.info = st;
-        this.emit('status');
+        if (!quiet) this.emit('status');
         await new Promise((r) => setTimeout(r, 1500));
         st = await api.epgStatus(this.key);
         if (this.stopped) return;
@@ -63,10 +77,11 @@ export class Epg extends EventTarget {
     this.timers.forEach(clearInterval);
     // nå/neste hvert femte minutt, og be serveren friske opp guiden ved behov
     this.timers = [
-      setInterval(() => this.refreshNow().then(() => this.emit('update')).catch(() => {}), 5 * 60_000),
+      setInterval(() => this.call(() => this.refreshNow()).then(() => this.emit('update')).catch(() => {}), 5 * 60_000),
       setInterval(async () => {
         try {
           const st = await api.epgLoad(this.lib.epgUrl);
+          if (st.key !== this.key || st.status !== 'ready') { this.start(); return; }
           if (st.loadedAt && st.loadedAt !== this.loadedAt) {
             this.loadedAt = st.loadedAt;
             this.schedCache.clear();
@@ -152,7 +167,7 @@ export class Epg extends EventTarget {
     if (!epgId || this.status !== 'ready') return [];
     const hit = this.schedCache.get(epgId);
     if (hit && Date.now() - hit.at < 10 * 60_000) return hit.list;
-    const raw = await api.epgSchedule(this.key, epgId);
+    const raw = await this.call(() => api.epgSchedule(this.key, epgId), []);
     const list = raw.map((a) => toProg(a, this.shift));
     this.schedCache.set(epgId, { list, at: Date.now() });
     return list;
@@ -160,7 +175,7 @@ export class Epg extends EventTarget {
 
   async range(epgIds, from, to) {
     if (this.status !== 'ready' || !epgIds.length) return {};
-    const r = await api.epgRange(this.key, epgIds, from - this.shift, to - this.shift);
+    const r = await this.call(() => api.epgRange(this.key, epgIds, from - this.shift, to - this.shift), {});
     const out = {};
     for (const id in r) out[id] = r[id].map((a) => toProg(a, this.shift));
     return out;
@@ -169,7 +184,7 @@ export class Epg extends EventTarget {
   async search(q) {
     if (this.status !== 'ready') return [];
     const ids = [...this.epgToCh.keys()];
-    const hits = await api.epgSearch(this.key, q, ids);
+    const hits = await this.call(() => api.epgSearch(this.key, q, ids), []);
     return hits.map((h) => ({
       epgId: h.c, channels: this.epgToCh.get(h.c) || [], score: h.score,
       prog: { s: h.s + this.shift, e: h.e + this.shift, t: h.t, sub: h.sub, d: h.d, cat: h.cat },

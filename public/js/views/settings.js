@@ -57,10 +57,10 @@ export function mount(el, r, app) {
           <label class="set-row"><span><b>Strømformat</b><small>Hvis en kanal hakker eller ikke starter, prøv det andre formatet.</small></span>
             <select data-set="format">${opt('format', 'auto', 'Automatisk')}${opt('format', 'ts', 'MPEG-TS først')}${opt('format', 'hls', 'HLS først')}</select></label>
           ${app.config.transcode ? `
-          <label class="set-row"><span><b>Kompatibilitetsmodus</b><small>Serveren gjør om lyden til et format alle nettlesere støtter. Hjelper når det er bilde uten lyd, eller kanalen ikke starter.</small></span>
+          <label class="set-row"><span><b>Kompatibilitetsmodus</b><small>Serveren gjør om lyden til et format alle nettlesere støtter. Hjelper når det er bilde uten lyd. Virker bare hvis leverandøren godtar strømmer via serveren.</small></span>
             <select data-set="compat">${opt('compat', 'fallback', 'Ved feil')}${opt('compat', 'always', 'Alltid')}${opt('compat', 'off', 'Av')}</select></label>` : ''}
-          <label class="set-row"><span><b>Spill https-strømmer direkte</b><small>Sparer serveren for trafikk, men virker bare hvis leverandøren tillater det.</small></span>
-            <input type="checkbox" class="switch" data-set="direct" ${s().direct ? 'checked' : ''}></label>
+          <label class="set-row"><span><b>Hent strømmen</b><small>Direkte betyr at nettleseren henter videoen selv, med din egen internettforbindelse. Mange leverandører stopper strømmer fra servere, så dette er mest stabilt.</small></span>
+            <select data-set="source">${opt('source', 'auto', 'Direkte, ellers via server')}${opt('source', 'direct', 'Bare direkte')}${opt('source', 'server', 'Bare via server')}</select></label>
         </section>
 
         <section class="set-sec">

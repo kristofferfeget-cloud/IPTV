@@ -11,11 +11,13 @@ IPTV-spiller for nettleseren. Støtter **Xtream Codes** og **M3U-lenker**, med T
 - **Filmer og serier:** plakater, beskrivelser, sesonger og episoder, og avspilling fortsetter der du slapp.
 - **Brukere:** hver person har egne spillelister, favoritter og innstillinger lagret på serveren, så de følger med på alle enheter. Egne lenker: `/kristoffer`, `/thomas`.
 
-## Hvorfor det trengs en server
+## Hvor videoen går
 
-IPTV-leverandører tillater nesten aldri at nettleseren henter strømmen direkte (CORS), og de fleste bruker `http://`, som nettlesere blokkerer på en `https://`-side. Serveren henter derfor spillelister, TV-guide og strømmer på vegne av nettleseren. Den parser også store XMLTV-filer med strømming og holder en søkbar indeks i minnet.
+Videoen hentes **direkte av nettleseren** fra leverandøren, med brukerens egen internettforbindelse. Mange leverandører stopper strømmer som kommer fra servere og datasentre, men godtar vanlige hjemmeforbindelser, akkurat som med en TV-app. På en https-side må strømmen også gå over https. Spilleren gjør derfor om `http://` til `https://`, og det fungerer når leverandøren ligger bak Cloudflare eller lignende og sender `Access-Control-Allow-Origin`.
 
-All videotrafikk går gjennom serveren. På Railway betyr det utgående trafikk: én HD-strøm er omtrent 2–4 GB i timen.
+Går det ikke direkte, sendes strømmen via serveren. Under Innstillinger kan du velge «Bare direkte» eller «Bare via server».
+
+Serveren tar seg av alt annet: kanalliste og Xtream-API, TV-guiden (store XMLTV-filer parses med strømming, og en søkbar indeks holdes i minnet), brukere, logoer og kompatibilitetsmodus.
 
 ## Miljøvariabler
 

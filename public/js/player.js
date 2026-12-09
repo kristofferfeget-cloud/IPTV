@@ -4,6 +4,13 @@ import { streamUrl, transcodeUrl } from './api.js';
 import { icon, esc, hm, pct, clamp } from './util.js';
 import { store } from './store.js';
 
+// Strømmen hentes helst direkte av nettleseren (brukerens egen IP). På en https-side
+// må adressen også være https, ellers blokkerer nettleseren den.
+const directUrl = (u) => {
+  if (location.protocol !== 'https:' || !u.startsWith('http://')) return u;
+  return 'https://' + u.slice(7).replace(/^([^/]+):80(?=\/|$)/, '$1');
+};
+
 // Leverandørkoder: «opptatt» (grense for tilkoblinger/kvote) og «avvist» (konto/IP)
 const LIMIT_CODES = new Set([429, 456, 458, 460, 461, 462, 509]);
 const DENY_CODES = new Set([401, 403, 405, 406, 407, 451]);
@@ -120,6 +127,7 @@ export class Player extends EventTarget {
     this.lastReason = '';
     this.lastHint = '';
     this.limitTries = 0;
+    this.directReached = false;
     this.el.classList.remove('is-empty', 'is-error');
     this.el.classList.toggle('is-live', !!item.live);
     this.r.logo.innerHTML = item.logoHtml || '';
@@ -173,13 +181,13 @@ export class Player extends EventTarget {
   buildAttempts(cands) {
     const s = store.settings;
     const out = [];
-    const compat = this.canTranscode && s.compat !== 'off' && cands.length;
-    const tc = (c) => ({ ...c, engine: 'mpegts', live: true, transcode: true, label: 'Kompatibilitet', src: transcodeUrl(c.url) });
+    const viaServer = s.source !== 'direct';
+    const direct = s.source !== 'server';
+    const compat = this.canTranscode && viaServer && s.compat !== 'off' && cands.length;
+    const tc = (c) => ({ ...c, engine: 'mpegts', live: true, transcode: true, label: 'Kompatibilitet via server', src: transcodeUrl(c.url) });
     if (compat && s.compat === 'always') out.push(tc(cands[0]));
-    for (const c of cands) {
-      if (s.direct && /^https:/i.test(c.url)) out.push({ ...c, src: c.url, label: `${c.label} direkte` });
-      out.push({ ...c, src: streamUrl(c.url) });
-    }
+    if (direct) for (const c of cands) out.push({ ...c, src: directUrl(c.url), direct: true, label: `${c.label} direkte` });
+    if (viaServer) for (const c of cands) out.push({ ...c, src: streamUrl(c.url), label: `${c.label} via server` });
     if (compat && s.compat !== 'always') out.push(tc(cands[0]));
     return out;
   }
@@ -303,6 +311,13 @@ export class Player extends EventTarget {
   // leverandøren svarte med en feilkode
   providerError(code) {
     if (!this.item) return;
+    if (this.attempt?.direct) this.directReached = true;
+    else if (this.directReached && (LIMIT_CODES.has(code) || DENY_CODES.has(code))) {
+      // direkte fra nettleseren kom fram, men leverandøren stopper strømmer via serveren
+      if (!/kode \d{3}/.test(this.lastReason || '')) this.lastReason = 'Nettleseren kan ikke spille av lyd- eller bildeformatet i denne kanalen';
+      this.lastHint = `Leverandøren stopper strømmer som går via serveren (kode ${code}), så kompatibilitetsmodus kan ikke brukes. Prøv en annen variant av kanalen (for eksempel HD i stedet for FHD), eller Edge eller Safari, som støtter flere lydformater.`;
+      return this.showError();
+    }
     if (LIMIT_CODES.has(code)) {
       // ofte teller leverandøren forrige tilkobling noen sekunder til: vent og prøv samme kilde igjen
       this.limitTries++;
@@ -332,6 +347,7 @@ export class Player extends EventTarget {
 
   // codec-feil: et annet strømformat har samme lyd/bilde, så hopp rett til kompatibilitetsmodus
   fail(reason, codec = false) {
+    if (codec && this.attempt?.direct) this.directReached = true;
     if (reason && !/kode \d{3}/.test(this.lastReason || '')) this.lastReason = reason;
     if (!this.item) return;
     if (codec && !this.attempt?.transcode) {

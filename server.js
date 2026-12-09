@@ -185,24 +185,7 @@ const routes = {
   },
 };
 
-// MIDLERTIDIG: sjekker om leverandøren sender CORS-hoder og støtter https (ingen innlogging brukes)
-routes['GET /api/diag-provider'] = async (req, res) => {
-  const out = {};
-  const origin = 'https://sendetid-production.up.railway.app';
-  for (const url of ['http://cf.voxecure.com/live/test/test/1.ts', 'https://cf.voxecure.com/live/test/test/1.ts', 'http://cf.voxecure.com/player_api.php', 'https://cf.voxecure.com/player_api.php']) {
-    try {
-      const r = await fetch(url, { redirect: 'manual', headers: { Origin: origin, 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
-      out[url] = { status: r.status, headers: Object.fromEntries(r.headers) };
-      r.body?.cancel().catch(() => {});
-    } catch (e) { out[url] = { error: e.cause?.code || e.message }; }
-  }
-  try {
-    const r = await fetch('http://cf.voxecure.com/live/test/test/1.ts', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'GET' }, signal: AbortSignal.timeout(8000) });
-    out.preflight = { status: r.status, headers: Object.fromEntries(r.headers) };
-  } catch (e) { out.preflight = { error: e.message }; }
-  send(req, res, 200, out);
-};
-const OPEN_ROUTES = new Set(['GET /api/config', 'POST /api/login', 'POST /api/logout', 'GET /api/diag-provider']);
+const OPEN_ROUTES = new Set(['GET /api/config', 'POST /api/login', 'POST /api/logout']);
 
 // ---------- statiske filer ----------
 function serveFile(req, res, file, cache) {

@@ -6,7 +6,7 @@ import { debounce } from './util.js';
 const DEFAULT_SETTINGS = {
   format: 'auto',     // auto | ts | hls
   compat: 'fallback', // off | fallback | always
-  direct: false,      // prøv strømmen direkte før serveren
+  source: 'auto',     // auto: direkte fra nettleseren, ellers via serveren | server | direct
   epgOffset: 0,       // timer
 };
 const empty = () => ({ profiles: [], activeId: null, settings: { ...DEFAULT_SETTINGS }, fav: {}, recent: {}, resume: {} });
