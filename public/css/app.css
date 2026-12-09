@@ -566,6 +566,13 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
 .facts dt { font-size: 13px; color: var(--muted); }
 .facts dd { margin: 0; font-weight: 620; }
 .pw-form { display: grid; gap: 14px; max-width: 420px; }
+.diag { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.diag li { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 8px 12px; border-radius: 9px; background: var(--surface); font-size: 14px; }
+.diag li b { font-weight: 620; }
+.diag li.ok span { color: var(--ok); }
+.diag li.bad span { color: #FF8A80; }
+.diag li.info { grid-template-columns: 1fr; color: var(--muted); background: none; padding: 2px 12px; }
+@media (max-width: 760px) { .diag li { grid-template-columns: 1fr; gap: 2px; } }
 .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 20px; margin: 0; }
 .keys div { display: flex; align-items: center; gap: 12px; }
 .keys dt { min-width: 74px; display: flex; gap: 4px; }

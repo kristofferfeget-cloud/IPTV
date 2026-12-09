@@ -1,8 +1,9 @@
 // Innstillinger: spillelister, avspilling, TV-guide, konto og passord
-import { api } from '../api.js';
+import { api, streamUrl } from '../api.js';
+import { normalizeServer } from '../source.js';
 import { store } from '../store.js';
 import { profileForm } from './profiles.js';
-import { $, esc, icon, fullDay, hm } from '../util.js';
+import { $, esc, icon, fullDay, hm, directUrl } from '../util.js';
 
 export function mount(el, r, app) {
   const lib = app.lib;
@@ -89,6 +90,12 @@ export function mount(el, r, app) {
         </section>` : ''}
 
         <section class="set-sec">
+          <header><h2>Tilkoblingstest</h2><p>Prøver kanallisten og en kanal på hver måte, direkte fra nettleseren og via serveren, og viser hva leverandøren svarer. Stopper avspillingen mens testen går.</p></header>
+          <div class="row-actions"><button class="btn" id="runTest">${icon('refresh')}Kjør tilkoblingstest</button></div>
+          <ol class="diag" id="diag"></ol>
+        </section>
+
+        <section class="set-sec">
           <header><h2>Hurtigtaster</h2></header>
           <dl class="keys">
             <div><dt><kbd>/</kbd></dt><dd>Søk</dd></div>
@@ -155,6 +162,7 @@ export function mount(el, r, app) {
       return;
     }
     if (e.target.closest('#addP')) return openForm(null);
+    if (e.target.closest('#runTest')) { runTest(e.target.closest('#runTest')); return; }
     if (e.target.closest('#reloadEpg')) {
       app.toast('Henter TV-guiden på nytt');
       app.epg.schedCache.clear();
@@ -168,6 +176,76 @@ export function mount(el, r, app) {
       location.href = '/';
     }
   });
+
+  // ---------- tilkoblingstest ----------
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function probe(url, opts = {}) {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 10_000);
+    try {
+      const r = await fetch(url, { credentials: opts.credentials || 'omit', cache: 'no-store', referrerPolicy: opts.referrerPolicy, signal: ac.signal });
+      let first = '';
+      if (r.ok && r.body) {
+        const reader = r.body.getReader();
+        const chunk = await reader.read();
+        first = chunk.value ? new TextDecoder().decode(chunk.value.slice(0, 16)) : '';
+        reader.cancel().catch(() => {});
+      }
+      ac.abort();
+      return { status: r.status, ok: r.ok, first };
+    } catch (err) {
+      return { status: err.name === 'AbortError' ? 'tidsavbrudd' : 'blokkert', error: err.name };
+    } finally { clearTimeout(t); }
+  }
+  const describe = (r) => {
+    if (r.ok) return { good: true, text: `Virker (${r.status})` };
+    if (r.status === 'blokkert') return { good: false, text: 'Stoppet av nettleseren (leverandøren tillater ikke dette, eller https mangler)' };
+    if (r.status === 'tidsavbrudd') return { good: false, text: 'Ingen svar innen 10 sekunder' };
+    return { good: false, text: `Avvist av leverandøren (kode ${r.status})` };
+  };
+
+  async function runTest(btn) {
+    const list = $('#diag', el);
+    btn.disabled = true;
+    app.player?.stop();
+    list.innerHTML = '';
+    const results = [];
+    const row = (name, r) => {
+      const d = describe(r);
+      results.push({ test: name, status: r.status, error: r.error });
+      list.insertAdjacentHTML('beforeend', `<li class="${d.good ? 'ok' : 'bad'}"><b>${esc(name)}</b><span>${esc(d.text)}</span></li>`);
+    };
+    const p = lib.profile;
+    const ch = (app.playing?.kind === 'live' && app.playing.ch) || lib.byId.get(store.recents()[0]) || lib.channels[0];
+    try {
+      if (lib.kind === 'xtream') {
+        const base = normalizeServer(p.server);
+        const qs = `username=${encodeURIComponent(p.username)}&password=${encodeURIComponent(p.password)}`;
+        // via server først, så direkte: hvis leverandøren knytter kontoen til IP-en som sist
+        // hentet kanallisten, er det hjemme-IP-en som gjelder når videoen testes
+        try { await api.xtream(p); row('Kanalliste via server', { status: 200, ok: true }); } catch (err) { row('Kanalliste via server', { status: err.status || 'feil' }); }
+        await sleep(1000);
+        row('Kanalliste direkte', await probe(`${directUrl(base)}/player_api.php?${qs}`));
+      }
+      await sleep(1500);
+      const cands = lib.liveCandidates(ch, { format: 'ts' });
+      const ts = cands.find((c) => c.engine === 'mpegts') || cands[0];
+      const hls = cands.find((c) => c.engine === 'hls');
+      list.insertAdjacentHTML('beforeend', `<li class="info"><span>Testkanal: ${esc(ch.name)}</span></li>`);
+      row('Video direkte', await probe(directUrl(ts.url)));
+      await sleep(3000);
+      row('Video direkte uten henvisning', await probe(directUrl(ts.url), { referrerPolicy: 'no-referrer' }));
+      await sleep(3000);
+      if (hls && hls.url !== ts.url) { row('Video direkte (HLS)', await probe(directUrl(hls.url))); await sleep(3000); }
+      row('Video via server', await probe(streamUrl(ts.url), { credentials: 'same-origin' }));
+      const st = await app.player?.accountStatus?.().catch(() => null);
+      if (st) list.insertAdjacentHTML('beforeend', `<li class="info"><span>Leverandøren melder ${st.active} av ${st.max} strømmer i bruk.</span></li>`);
+      results.push({ test: 'aktive', status: st ? `${st.active}/${st.max}` : 'ukjent' });
+    } finally {
+      api.diag({ kind: 'test', results });
+      btn.disabled = false;
+    }
+  }
 
   el.addEventListener('submit', async (e) => {
     if (e.target.id !== 'pwForm') return;

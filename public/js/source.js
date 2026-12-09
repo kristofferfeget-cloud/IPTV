@@ -43,8 +43,10 @@ export async function xtream(p, action, params) {
         const t = text.trimStart();
         if (t.startsWith('{') || t.startsWith('[')) return JSON.parse(text);
       }
-    } catch {
+      if (!action) api.diag({ kind: 'api', test: 'direct-api', status: r.status });
+    } catch (err) {
       directApi = false; // CORS eller blokkert: bruk serveren resten av økten
+      if (!action) api.diag({ kind: 'api', test: 'direct-api', status: 'neterr', error: err.name });
     }
   }
   return api.xtream(p, action, params);

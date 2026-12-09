@@ -1,6 +1,6 @@
 // Videospilleren. Prøver hver kandidat i tur og orden (TS, HLS, kompatibilitetsmodus)
 // til noe spiller, og kobler til på nytt hvis en direktesending faller ut.
-import { streamUrl, transcodeUrl } from './api.js';
+import { api, streamUrl, transcodeUrl } from './api.js';
 import { icon, esc, hm, pct, clamp, directUrl } from './util.js';
 import { store } from './store.js';
 
@@ -304,6 +304,7 @@ export class Player extends EventTarget {
   // leverandøren svarte med en feilkode
   providerError(code) {
     if (!this.item) return;
+    api.diag({ kind: 'play', test: `${this.attempt?.direct ? 'direct' : 'server'}-${this.attempt?.engine}${this.attempt?.transcode ? '-tc' : ''}`, status: code });
     if (this.attempt?.direct) this.directReached = true;
     else if (this.directReached && (LIMIT_CODES.has(code) || DENY_CODES.has(code))) {
       // direkte fra nettleseren kom fram, men leverandøren stopper strømmer via serveren
