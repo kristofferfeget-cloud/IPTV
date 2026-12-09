@@ -121,6 +121,7 @@ export class Player extends EventTarget {
     this.lastHint = '';
     this.limitTries = 0;
     this.directReached = false;
+    this.serverRefused = 0;
     this.el.classList.remove('is-empty', 'is-error');
     this.el.classList.toggle('is-live', !!item.live);
     this.r.logo.innerHTML = item.logoHtml || '';
@@ -317,7 +318,9 @@ export class Player extends EventTarget {
     if (LIMIT_CODES.has(code)) {
       // ofte teller leverandøren forrige tilkobling noen sekunder til: vent og prøv samme kilde igjen
       this.limitTries++;
-      if (this.limitTries <= 3) {
+      // finnes det et direkteforsøk å gå videre til, holder det med ett nytt forsøk via serveren
+      const hasDirect = !this.attempt?.direct && this.attempts.some((x, i) => i > this.idx && x.direct);
+      if (this.limitTries <= (hasDirect ? 1 : 3)) {
         const wait = [3000, 6000, 10000][this.limitTries - 1];
         const a = this.attempts[this.idx];
         this.stopEngines();
@@ -328,11 +331,20 @@ export class Player extends EventTarget {
         this.retryTimer = setTimeout(() => { if (token === this.token) this.start(a); }, wait);
         return;
       }
+      // serveren avvist: prøv direkte fra nettleseren hvis det finnes et slikt forsøk
+      if (!this.attempt?.direct) {
+        const d = this.attempts.findIndex((x, i) => i > this.idx && x.direct);
+        if (d > 0) { this.serverRefused = code; this.limitTries = 0; this.idx = d - 1; return this.next(); }
+      }
       this.lastReason = `Leverandøren sier at kontoen er opptatt (kode ${code})`;
       this.lastHint = 'Lukk andre apper, TV-bokser eller faner som bruker samme IPTV-konto, vent litt og trykk Prøv igjen.';
       this.showError();
       this.explainLimit(code);
       return;
+    }
+    if (DENY_CODES.has(code) && !this.attempt?.direct) {
+      const d = this.attempts.findIndex((x, i) => i > this.idx && x.direct);
+      if (d > 0) { this.serverRefused = code; this.idx = d - 1; return this.next(); }
     }
     if (DENY_CODES.has(code)) {
       this.lastReason = `Leverandøren avviste strømmen (kode ${code})`;
@@ -371,6 +383,10 @@ export class Player extends EventTarget {
   }
 
   showError() {
+    if (this.serverRefused && !this.directReached) {
+      this.lastReason = `Leverandøren avviser strømmer via serveren for denne kontoen (kode ${this.serverRefused}), og nettleseren stoppet direkte avspilling`;
+      this.lastHint = 'Kontoen kan være låst til Norge eller til én IP-adresse. Be leverandøren åpne den, eller tillat «Usikkert innhold» for denne siden i nettleseren (se Innstillinger) og velg «Bare direkte».';
+    }
     this.stopEngines();
     this.el.classList.remove('is-loading');
     this.el.classList.add('is-error');

@@ -62,6 +62,9 @@ export function mount(el, r, app) {
             <select data-set="compat">${opt('compat', 'fallback', 'Ved feil')}${opt('compat', 'always', 'Alltid')}${opt('compat', 'off', 'Av')}</select></label>` : ''}
           <label class="set-row"><span><b>Hent strømmen</b><small>Via server fungerer med de fleste leverandører. Direkte betyr at nettleseren henter videoen selv, men mange leverandører tillater ikke det.</small></span>
             <select data-set="source">${opt('source', 'auto', 'Via server, ellers direkte')}${opt('source', 'server', 'Bare via server')}${opt('source', 'direct', 'Bare direkte')}</select></label>
+          <details class="adv"><summary>Direkte avspilling blir stoppet av nettleseren?</summary>
+            <p class="set-help">Leverandørens videoservere bruker ofte vanlig http, som nettleseren stopper på en sikker side. I Chrome og Edge kan du tillate det for Sendetid: trykk på ikonet til venstre for adressen, velg <b>Nettstedsinnstillinger</b>, finn <b>Usikkert innhold</b> og velg <b>Tillat</b>. Last inn siden på nytt, og velg «Bare direkte» over. Dette virker bare hvis leverandøren tillater nettlesere, og ikke på mobil.</p>
+          </details>
         </section>
 
         <section class="set-sec">

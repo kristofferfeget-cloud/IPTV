@@ -566,6 +566,8 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
 .facts dt { font-size: 13px; color: var(--muted); }
 .facts dd { margin: 0; font-weight: 620; }
 .pw-form { display: grid; gap: 14px; max-width: 420px; }
+.set-help { color: var(--muted); font-size: 14px; max-width: 64ch; }
+.set-help b { color: var(--text); font-weight: 600; }
 .diag { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .diag li { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 8px 12px; border-radius: 9px; background: var(--surface); font-size: 14px; }
 .diag li b { font-weight: 620; }
