@@ -1,0 +1,9 @@
+{
+  "name": "Sendetid",
+  "short_name": "Sendetid",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F1E24",
+  "theme_color": "#0F1E24",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

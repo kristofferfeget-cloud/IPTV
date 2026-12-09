@@ -1,0 +1,450 @@
+// App-skallet: innlogging, lasting av spilleliste, navigasjon, spiller og hurtigtaster
+import { api, setUnauthorizedHandler } from './api.js';
+import { store } from './store.js';
+import { loadLibrary } from './source.js';
+import { Epg } from './epg.js';
+import { Player } from './player.js';
+import { $, $$, esc, icon, brandMark, hm, debounce, logo, left, pct, dayLabel, matchParts, until, teamColor } from './util.js';
+import * as home from './views/home.js';
+import * as live from './views/live.js';
+import * as guide from './views/guide.js';
+import * as search from './views/search.js';
+import * as vod from './views/vod.js';
+import * as watch from './views/watch.js';
+import * as settings from './views/settings.js';
+import { renderLogin, renderProfiles } from './views/profiles.js';
+
+const root = $('#app');
+
+export const app = {
+  config: null,
+  user: null,
+  lib: null,
+  epg: null,
+  player: null,
+  playing: null,
+  zap: null,
+  bus: new EventTarget(),
+  on(type, fn) {
+    const h = (e) => fn(e.detail);
+    this.bus.addEventListener(type, h);
+    return () => this.bus.removeEventListener(type, h);
+  },
+  emit(type, detail) { this.bus.dispatchEvent(new CustomEvent(type, { detail })); },
+  go(hash) { if (location.hash !== hash) location.hash = hash; else route(); },
+};
+window.sendetid = app;
+
+setUnauthorizedHandler(() => { if (app.user) location.reload(); });
+
+// ---------- oppstart ----------
+async function boot() {
+  try {
+    app.config = await api.config();
+  } catch (err) {
+    root.innerHTML = `<div class="fatal">${brandMark()}<h1>Sendetid svarer ikke</h1><p>${esc(err.message)}</p><button class="btn btn-primary" onclick="location.reload()">Last inn på nytt</button></div>`;
+    return;
+  }
+  if (app.config.multi && !app.config.user) return renderLogin(root, app, boot);
+  app.user = app.config.user;
+  try {
+    const { data } = await api.getData();
+    store.init(data);
+  } catch (err) {
+    root.innerHTML = `<div class="fatal">${brandMark()}<h1>Fikk ikke hentet dine innstillinger</h1><p>${esc(err.message)}</p><button class="btn btn-primary" onclick="location.reload()">Prøv igjen</button></div>`;
+    return;
+  }
+  if (!app.player) {
+    app.player = new Player({ canTranscode: app.config.transcode });
+    wirePlayer();
+  }
+  startActive();
+}
+
+export function startActive() {
+  const p = store.active;
+  if (!p) return renderProfiles(root, app, { first: !store.profiles.length });
+  connect(p);
+}
+app.startActive = startActive;
+
+function teardown() {
+  app.epg?.stop();
+  app.epg = null;
+  app.player?.stop();
+  app.playing = null;
+  current?.cleanup?.();
+  current = null;
+}
+
+async function connect(profile) {
+  teardown();
+  root.innerHTML = `
+    <div class="connecting">
+      ${brandMark()}
+      <h1>${esc(profile.name || 'Spilleliste')}</h1>
+      <p class="connecting-step" id="step">Kobler til …</p>
+      <div class="connecting-bar"><i></i></div>
+    </div>`;
+  let lib;
+  try {
+    lib = await loadLibrary(profile, (s) => { const el = $('#step'); if (el) el.textContent = `${s} …`; });
+  } catch (err) {
+    root.innerHTML = `
+      <div class="connecting is-error">
+        ${brandMark()}
+        <h1>Fikk ikke koblet til ${esc(profile.name || 'spillelisten')}</h1>
+        <p>${esc(err.message)}</p>
+        <div class="row-actions">
+          <button class="btn btn-primary" id="again">${icon('refresh')}Prøv igjen</button>
+          <button class="btn" id="edit">Endre spilleliste</button>
+        </div>
+      </div>`;
+    $('#again').onclick = () => connect(profile);
+    $('#edit').onclick = () => renderProfiles(root, app, { edit: profile.id });
+    return;
+  }
+  app.lib = lib;
+  app.epg = new Epg(lib, store.settings.epgOffset);
+  app.epg.addEventListener('status', () => { renderEpgPill(); app.emit('epg-status'); });
+  app.epg.addEventListener('update', () => { app.emit('epg'); refreshPlayerInfo(); });
+  renderShell();
+  app.epg.start();
+  if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/home');
+  route();
+}
+app.connect = connect;
+
+// ---------- skall ----------
+function renderShell() {
+  const lib = app.lib;
+  const hasMovies = lib.kind === 'xtream' || lib.movies?.length;
+  const hasSeries = lib.kind === 'xtream' || lib.series?.length;
+  const name = app.user?.name || '';
+  root.innerHTML = `
+    <div class="shell">
+      <nav class="rail" aria-label="Hovedmeny">
+        <a class="brand" href="#/home" aria-label="Sendetid, til forsiden">${brandMark()}</a>
+        <a class="nav" href="#/home" data-nav="home">${icon('home')}<span>Hjem</span></a>
+        <a class="nav" href="#/live" data-nav="live">${icon('live')}<span>Direkte</span></a>
+        <a class="nav" href="#/guide" data-nav="guide">${icon('guide')}<span>TV-guide</span></a>
+        ${hasMovies ? `<a class="nav" href="#/movies" data-nav="movies">${icon('film')}<span>Filmer</span></a>` : ''}
+        ${hasSeries ? `<a class="nav" href="#/series" data-nav="series show">${icon('series')}<span>Serier</span></a>` : ''}
+        <span class="rail-flex"></span>
+        <a class="nav" href="#/settings" data-nav="settings">${icon('settings')}<span>Innstillinger</span></a>
+      </nav>
+      <header class="topbar">
+        <label class="search">
+          ${icon('search')}
+          <input type="search" id="q" placeholder="${matchMedia('(max-width: 760px)').matches ? 'Søk etter kamper og kanaler' : 'Søk etter kamper, programmer og kanaler'}" autocomplete="off" spellcheck="false" enterkeyhint="search">
+          <kbd>/</kbd>
+        </label>
+        <button class="epg-pill" id="epgPill" hidden></button>
+        <a class="who" href="#/settings" title="Innstillinger for ${esc(name || 'deg')}">
+          <span class="who-av">${esc((name || '?').charAt(0))}</span>
+          <span class="who-text"><b>${esc(name || 'Meg')}</b><small>${esc(store.active?.name || '')}</small></span>
+        </a>
+        <time class="clock" id="clock"></time>
+      </header>
+      <main class="view" id="view" tabindex="-1"></main>
+      <div class="dock" id="dock"></div>
+      <div class="toasts" id="toasts" aria-live="polite"></div>
+    </div>`;
+  const q = $('#q');
+  const runSearch = debounce(() => {
+    const v = q.value.trim();
+    if (v.length < 2) return;
+    const hash = `#/search?q=${encodeURIComponent(v)}`;
+    if (current?.name === 'search') { history.replaceState(null, '', hash); route(); } else location.hash = hash;
+  }, 220);
+  q.addEventListener('input', runSearch);
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runSearch(); }
+    if (e.key === 'ArrowDown' && current?.name === 'search') { e.preventDefault(); $('#view .hit button, #view [data-play]')?.focus(); }
+  });
+  $('#epgPill').onclick = () => app.go('#/settings');
+  tickClock();
+  renderEpgPill();
+}
+
+function renderEpgPill() {
+  const el = $('#epgPill');
+  if (!el || !app.epg) return;
+  const e = app.epg;
+  if (e.status === 'loading') {
+    const i = e.info;
+    const p = i?.total ? Math.min(99, Math.round((i.bytes / i.total) * 100)) : null;
+    el.hidden = false;
+    el.className = 'epg-pill is-loading';
+    el.innerHTML = `<i></i>Laster TV-guiden${p != null ? ` ${p} %` : i?.parsed ? ` (${i.parsed.toLocaleString('nb-NO')} programmer)` : ''}`;
+  } else if (e.status === 'error') {
+    el.hidden = false;
+    el.className = 'epg-pill is-error';
+    el.innerHTML = `${icon('alert')}TV-guiden feilet`;
+    el.title = e.error || '';
+  } else el.hidden = true;
+}
+
+function tickClock() {
+  const c = $('#clock');
+  if (c) c.textContent = hm(Date.now());
+}
+
+// ---------- navigasjon ----------
+const views = {
+  home, live, guide, search, watch, settings,
+  movies: vod.movies, series: vod.series, show: vod.show,
+};
+let current = null;
+
+function parseHash() {
+  const h = location.hash.slice(1) || '/home';
+  const [path, qs] = h.split('?');
+  const parts = path.split('/').filter(Boolean);
+  return { name: parts[0] || 'home', args: parts.slice(1).map(decodeURIComponent), q: new URLSearchParams(qs || '') };
+}
+
+function route() {
+  if (!app.lib || !$('#view')) return;
+  const r = parseHash();
+  const view = views[r.name] ? r.name : 'home';
+  closeModal();
+  if (current?.name === view && current.update) {
+    current.update(r);
+  } else {
+    current?.cleanup?.();
+    const el = $('#view');
+    el.innerHTML = '';
+    el.scrollTop = 0;
+    el.className = `view view-${view}`;
+    const res = views[view].mount(el, r, app) || {};
+    current = { name: view, ...res };
+  }
+  $$('.rail .nav').forEach((a) => a.classList.toggle('active', a.dataset.nav.split(' ').includes(view)));
+  const q = $('#q');
+  if (q && document.activeElement !== q) q.value = view === 'search' ? (r.q.get('q') || '') : '';
+  placePlayer();
+}
+addEventListener('hashchange', route);
+app.route = route;
+
+export function placePlayer() {
+  const p = app.player;
+  const dock = $('#dock');
+  if (!p || !dock) return;
+  const slot = $('#view [data-player-slot]');
+  if (slot) {
+    if (p.el.parentNode !== slot) slot.append(p.el);
+    p.el.classList.remove('docked');
+    dock.classList.remove('show');
+  } else if (p.active) {
+    if (p.el.parentNode !== dock) dock.append(p.el);
+    p.el.classList.add('docked');
+    dock.classList.add('show');
+  } else {
+    dock.classList.remove('show');
+  }
+}
+app.placePlayer = placePlayer;
+
+// ---------- avspilling ----------
+app.playChannel = (ch, list, { navigate = true } = {}) => {
+  if (!ch) return;
+  const lib = app.lib;
+  app.zap = { kind: 'live', list: list?.length ? list : (app.zap?.kind === 'live' && app.zap.list.includes(ch) ? app.zap.list : lib.channelsIn(ch.cat)) };
+  const { now } = app.epg?.nowNext(ch) || {};
+  app.player.play({
+    kind: 'live', live: true, id: ch.id, title: ch.name, sub: now?.t || ch.catName,
+    logoHtml: logo(ch), candidates: lib.liveCandidates(ch, store.settings),
+  });
+  app.player.setInfo({ now });
+  app.playing = { kind: 'live', id: ch.id, ch };
+  store.pushRecent(ch.id);
+  app.emit('playing', app.playing);
+  if (navigate && current?.name !== 'live') app.go(`#/live/${encodeURIComponent(ch.cat)}?ch=${encodeURIComponent(ch.id)}`);
+  else placePlayer();
+};
+
+app.playMovie = (m) => {
+  const resume = store.resumeAt(m.id);
+  app.zap = null;
+  app.player.play({
+    kind: 'movie', live: false, id: m.id, title: m.name, sub: m.info?.genre || '', resume,
+    logoHtml: '', candidates: app.lib.movieCandidates(m, store.settings),
+  });
+  app.playing = { kind: 'movie', id: m.id, item: m };
+  app.emit('playing', app.playing);
+  app.go('#/watch');
+};
+
+app.playEpisode = (show, ep) => {
+  const resume = store.resumeAt(ep.id);
+  app.zap = { kind: 'episode', show, list: show.episodes };
+  app.player.play({
+    kind: 'episode', live: false, id: ep.id, title: show.name, sub: `Sesong ${ep.season}, episode ${ep.num}: ${ep.title}`, resume,
+    logoHtml: '', candidates: app.lib.episodeCandidates(ep, store.settings),
+  });
+  app.playing = { kind: 'episode', id: ep.id, item: ep, show };
+  app.emit('playing', app.playing);
+  app.go('#/watch');
+};
+
+function zap(dir) {
+  const z = app.zap;
+  if (!z || !app.playing) return;
+  const list = z.list;
+  const i = list.findIndex((x) => x.id === app.playing.id);
+  if (i < 0 || list.length < 2) return;
+  const nx = list[(i + dir + list.length) % list.length];
+  if (z.kind === 'live') app.playChannel(nx, list, { navigate: false });
+  else if (z.kind === 'episode') app.playEpisode(z.show, nx);
+}
+app.zapBy = zap;
+
+function refreshPlayerInfo() {
+  const pl = app.playing;
+  if (pl?.kind !== 'live' || !app.epg) return;
+  const { now } = app.epg.nowNext(pl.ch);
+  app.player.setInfo({ sub: now?.t || pl.ch.catName, now });
+}
+
+function wirePlayer() {
+  const p = app.player;
+  p.addEventListener('zap', (e) => zap(e.detail));
+  p.addEventListener('close', () => { p.stop(); app.playing = null; app.emit('playing', null); placePlayer(); });
+  p.addEventListener('stopped', () => placePlayer());
+  p.addEventListener('expand', () => {
+    const pl = app.playing;
+    if (!pl) return;
+    if (pl.kind === 'live') app.go(`#/live/${encodeURIComponent(pl.ch.cat)}?ch=${encodeURIComponent(pl.id)}`);
+    else app.go('#/watch');
+  });
+  p.addEventListener('ended', () => { if (app.zap?.kind === 'episode') zap(1); });
+}
+
+// ---------- felles: programdetaljer ----------
+app.showProgram = async ({ prog, channels = [], epgId }) => {
+  const now = Date.now();
+  const isLive = prog.s <= now && prog.e > now;
+  const mp = matchParts(prog.t, prog.cat);
+  const title = mp ? `<span style="--team:${teamColor(mp.home)}">${esc(mp.home)}</span><span style="--team:${teamColor(mp.away)}">${esc(mp.away)}</span>` : esc(prog.t);
+  const html = `
+    <div class="prog-detail">
+      <div class="pd-when">
+        ${isLive ? `<span class="live-tag"><i></i>Direkte</span><span>${esc(left(prog.e))}</span>` : `<b>${esc(dayLabel(prog.s))} ${hm(prog.s)}</b><span>${esc(until(prog.s))}</span>`}
+      </div>
+      ${mp?.comp ? `<p class="pd-comp">${esc(mp.comp)}</p>` : ''}
+      <h2 class="pd-title ${mp ? 'is-match' : ''}">${title}</h2>
+      <p class="pd-meta">${hm(prog.s)}–${hm(prog.e)}${prog.sub ? `  ${esc(prog.sub)}` : ''}${prog.cat ? `  <span class="pd-cat">${esc(prog.cat)}</span>` : ''}</p>
+      ${isLive ? `<div class="bar bar-live"><i data-s="${prog.s}" data-e="${prog.e}" style="width:${pct(prog.s, prog.e)}%"></i></div>` : ''}
+      <p class="pd-desc">${esc(prog.d || '')}</p>
+      <div class="pd-chans">
+        ${channels.map((ch, i) => `<button class="btn ${i === 0 ? 'btn-primary' : ''}" data-ch="${esc(ch.id)}">${logo(ch, 'logo-sm')}<span>${isLive ? 'Se på' : 'Gå til'} ${esc(ch.name)}</span></button>`).join('')}
+      </div>
+    </div>`;
+  app.modal(html, {
+    className: 'modal-prog',
+    onMount: async (m, close) => {
+      m.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ch]');
+        if (!b) return;
+        close();
+        app.playChannel(app.lib.byId.get(b.dataset.ch));
+      });
+      if (!prog.d && epgId) {
+        try {
+          const list = await app.epg.scheduleFor(epgId);
+          const full = list.find((p) => p.s === prog.s);
+          if (full?.d) m.querySelector('.pd-desc').textContent = full.d;
+        } catch { /* ingen beskrivelse */ }
+      }
+    },
+  });
+};
+
+// ---------- modal og varsler ----------
+let modalEl = null;
+function closeModal() {
+  if (!modalEl) return false;
+  const back = modalEl._return;
+  modalEl.remove();
+  modalEl = null;
+  back?.focus?.();
+  return true;
+}
+app.closeModal = closeModal;
+app.modal = (html, { className = '', onMount } = {}) => {
+  closeModal();
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-wrap';
+  wrap._return = document.activeElement;
+  wrap.innerHTML = `<div class="modal ${className}" role="dialog" aria-modal="true"><button class="icon-btn modal-x" data-close aria-label="Lukk">${icon('x')}</button>${html}</div>`;
+  wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) closeModal(); });
+  document.body.append(wrap);
+  modalEl = wrap;
+  const m = wrap.querySelector('.modal');
+  onMount?.(m, closeModal);
+  (m.querySelector('.btn-primary') || m.querySelector('button:not(.modal-x)') || m.querySelector('.modal-x'))?.focus();
+  return closeModal;
+};
+
+app.toast = (msg, kind = '') => {
+  const box = $('#toasts');
+  if (!box) return;
+  const t = document.createElement('div');
+  t.className = `toast ${kind}`;
+  t.textContent = msg;
+  box.append(t);
+  setTimeout(() => t.classList.add('out'), 2600);
+  setTimeout(() => t.remove(), 3000);
+};
+
+// ---------- klokke og fremdriftslinjer ----------
+export function updateBars(scope = document) {
+  const now = Date.now();
+  for (const el of scope.querySelectorAll('[data-s][data-e]')) {
+    const s = Number(el.dataset.s), e = Number(el.dataset.e);
+    if (el.tagName === 'I') el.style.width = `${pct(s, e, now)}%`;
+  }
+  for (const el of scope.querySelectorAll('[data-left]')) el.textContent = left(Number(el.dataset.left), now);
+}
+app.updateBars = updateBars;
+setInterval(() => {
+  tickClock();
+  updateBars();
+  refreshPlayerInfo();
+  app.emit('tick');
+}, 20_000);
+
+// ---------- hurtigtaster ----------
+document.addEventListener('keydown', (e) => {
+  const t = e.target;
+  const typing = t.matches?.('input:not([type="range"]), textarea, select');
+  if (((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey))) && $('#q')) {
+    e.preventDefault();
+    $('#q').focus();
+    $('#q').select();
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (closeModal()) return;
+    if (typing) { t.blur(); return; }
+  }
+  if (typing || modalEl || !app.player?.active || e.metaKey || e.ctrlKey || e.altKey) return;
+  const p = app.player;
+  const onPlayerView = current?.name === 'live' || current?.name === 'watch' || !!document.fullscreenElement;
+  switch (e.key) {
+    case ' ': if (t.closest?.('button, a')) return; e.preventDefault(); p.toggle(); break;
+    case 'f': case 'F': p.fullscreen(); break;
+    case 'm': case 'M': p.toggleMute(); break;
+    case 'ArrowUp': if (onPlayerView && app.zap) { e.preventDefault(); zap(-1); } break;
+    case 'ArrowDown': if (onPlayerView && app.zap) { e.preventDefault(); zap(1); } break;
+    case 'PageUp': if (app.zap) { e.preventDefault(); zap(-1); } break;
+    case 'PageDown': if (app.zap) { e.preventDefault(); zap(1); } break;
+    case 'ArrowLeft': if (onPlayerView && !app.player.item?.live) { e.preventDefault(); p.seekBy(-10); } break;
+    case 'ArrowRight': if (onPlayerView && !app.player.item?.live) { e.preventDefault(); p.seekBy(10); } break;
+    default:
+  }
+});
+
+boot();

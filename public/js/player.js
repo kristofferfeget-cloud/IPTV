@@ -1,0 +1,409 @@
+// Videospilleren. Prøver hver kandidat i tur og orden (TS, HLS, kompatibilitetsmodus)
+// til noe spiller, og kobler til på nytt hvis en direktesending faller ut.
+import { streamUrl, transcodeUrl } from './api.js';
+import { icon, esc, hm, pct, clamp } from './util.js';
+import { store } from './store.js';
+
+const fmtClock = (s) => {
+  if (!isFinite(s)) return '';
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+};
+
+export class Player extends EventTarget {
+  constructor({ canTranscode = false } = {}) {
+    super();
+    this.canTranscode = canTranscode;
+    this.token = 0;
+    this.item = null;
+    const el = (this.el = document.createElement('div'));
+    el.className = 'player is-empty';
+    el.tabIndex = -1;
+    el.innerHTML = `
+      <video playsinline preload="auto"></video>
+      <div class="p-shade"></div>
+      <div class="p-top">
+        <div class="p-id"><span class="p-logo"></span><div class="p-idtext"><div class="p-title"></div><div class="p-sub"></div></div></div>
+        <div class="p-dock-actions">
+          <button class="icon-btn" data-act="expand" title="Åpne stort" aria-label="Åpne stort">${icon('expand')}</button>
+          <button class="icon-btn" data-act="close" title="Stopp og lukk" aria-label="Stopp og lukk">${icon('x')}</button>
+        </div>
+      </div>
+      <div class="p-center" aria-live="polite">
+        <div class="p-spin"></div>
+        <div class="p-msg"></div>
+        <div class="p-err-actions">
+          <button class="btn btn-primary" data-act="retry">${icon('refresh')}Prøv igjen</button>
+          <button class="btn" data-act="skip">Neste kanal</button>
+        </div>
+        <button class="btn btn-primary p-tap" data-act="toggle">${icon('play')}Spill av</button>
+      </div>
+      <div class="p-bottom">
+        <div class="p-prog">
+          <span class="p-t0"></span>
+          <div class="p-track"><div class="p-fill"></div><input type="range" class="p-seek" min="0" max="1000" step="1" value="0" aria-label="Spol"></div>
+          <span class="p-t1"></span>
+        </div>
+        <div class="p-ctrls">
+          <button class="icon-btn" data-act="prev" title="Forrige (pil opp)" aria-label="Forrige">${icon('prev')}</button>
+          <button class="icon-btn p-pp" data-act="toggle" title="Spill av / pause (mellomrom)" aria-label="Spill av eller pause">${icon('pause')}</button>
+          <button class="icon-btn" data-act="next" title="Neste (pil ned)" aria-label="Neste">${icon('next')}</button>
+          <div class="p-vol">
+            <button class="icon-btn p-mute" data-act="mute" title="Lyd av/på (M)" aria-label="Lyd av eller på">${icon('volume')}</button>
+            <input type="range" class="p-volr" min="0" max="1" step="0.05" aria-label="Volum">
+          </div>
+          <span class="p-live"><i></i>Direkte</span>
+          <span class="p-tech"></span>
+          <span class="p-flex"></span>
+          <button class="icon-btn" data-act="pip" title="Bilde-i-bilde" aria-label="Bilde-i-bilde">${icon('pip')}</button>
+          <button class="icon-btn" data-act="full" title="Fullskjerm (F)" aria-label="Fullskjerm">${icon('full')}</button>
+        </div>
+      </div>`;
+    const q = (s) => el.querySelector(s);
+    this.video = q('video');
+    this.r = {
+      logo: q('.p-logo'), title: q('.p-title'), sub: q('.p-sub'), msg: q('.p-msg'), tech: q('.p-tech'),
+      t0: q('.p-t0'), t1: q('.p-t1'), fill: q('.p-fill'), seek: q('.p-seek'), vol: q('.p-volr'), mute: q('.p-mute'), pp: q('.p-pp'),
+    };
+    if (!document.pictureInPictureEnabled) q('[data-act="pip"]').remove();
+
+    // volum per enhet
+    const dev = store.device;
+    this.video.volume = clamp(Number(dev.volume) || 1, 0, 1);
+    this.video.muted = !!dev.muted;
+    this.syncVolume();
+
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) { e.stopPropagation(); this.action(b.dataset.act); return; }
+      if (e.target === this.video || e.target.classList.contains('p-shade')) {
+        if (this.item && !this.item.live) this.toggle();
+        this.poke();
+      }
+    });
+    el.addEventListener('dblclick', (e) => { if (!e.target.closest('.p-bottom, .p-top')) this.fullscreen(); });
+    el.addEventListener('pointermove', () => this.poke());
+    el.addEventListener('pointerleave', () => { if (!this.video.paused) el.classList.add('is-idle'); });
+    this.r.vol.addEventListener('input', () => {
+      this.video.volume = Number(this.r.vol.value);
+      this.video.muted = this.video.volume === 0;
+      this.saveVolume();
+    });
+    this.r.seek.addEventListener('input', () => {
+      const d = this.video.duration;
+      if (isFinite(d)) this.video.currentTime = (Number(this.r.seek.value) / 1000) * d;
+    });
+
+    const v = this.video;
+    v.addEventListener('playing', () => this.onPlaying());
+    v.addEventListener('waiting', () => this.onWaiting());
+    v.addEventListener('pause', () => { el.classList.add('is-paused'); this.r.pp.innerHTML = icon('play'); });
+    v.addEventListener('play', () => { el.classList.remove('is-paused'); this.r.pp.innerHTML = icon('pause'); });
+    v.addEventListener('volumechange', () => this.syncVolume());
+    v.addEventListener('timeupdate', () => this.onTime());
+    v.addEventListener('loadedmetadata', () => this.onMeta());
+    v.addEventListener('ended', () => this.onEnded());
+    v.addEventListener('error', () => { if (this.attempt?.engine === 'native' && v.error) this.fail(v.error.code === 4 ? 'Nettleseren kan ikke spille av dette formatet' : 'Avspillingen stoppet', v.error.code === 4); });
+  }
+
+  // ---------- offentlig ----------
+  play(item) {
+    this.stopEngines();
+    this.item = item;
+    this.attempts = this.buildAttempts(item.candidates || []);
+    this.idx = -1;
+    this.lastReason = '';
+    this.el.classList.remove('is-empty', 'is-error');
+    this.el.classList.toggle('is-live', !!item.live);
+    this.r.logo.innerHTML = item.logoHtml || '';
+    this.r.title.textContent = item.title || '';
+    this.r.sub.textContent = item.sub || '';
+    this.r.t0.textContent = this.r.t1.textContent = '';
+    this.r.fill.style.width = '0%';
+    this.next();
+  }
+
+  stop() {
+    this.stopEngines();
+    this.item = null;
+    this.el.className = 'player is-empty' + (this.el.classList.contains('docked') ? ' docked' : '');
+    this.dispatchEvent(new Event('stopped'));
+  }
+
+  retry() { if (this.item) this.play(this.item); }
+
+  setInfo({ sub, now } = {}) {
+    if (sub !== undefined) this.r.sub.textContent = sub;
+    this.liveProg = now || null;
+    this.renderLiveProgress();
+  }
+
+  toggle() {
+    if (!this.item) return;
+    if (this.video.paused) this.tryPlay(); else this.video.pause();
+  }
+  toggleMute() { this.video.muted = !this.video.muted; this.saveVolume(); }
+  nudgeVolume(d) { this.video.muted = false; this.video.volume = clamp(this.video.volume + d, 0, 1); this.saveVolume(); }
+  seekBy(sec) { if (this.item && !this.item.live && isFinite(this.video.duration)) this.video.currentTime = clamp(this.video.currentTime + sec, 0, this.video.duration); }
+  fullscreen() {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    if (this.el.requestFullscreen) this.el.requestFullscreen().catch(() => {});
+    else if (this.video.webkitEnterFullscreen) this.video.webkitEnterFullscreen();
+  }
+  get active() { return !!this.item; }
+
+  // ---------- intern ----------
+  action(act) {
+    if (act === 'toggle') this.toggle();
+    else if (act === 'mute') this.toggleMute();
+    else if (act === 'full') this.fullscreen();
+    else if (act === 'pip') { if (document.pictureInPictureElement) document.exitPictureInPicture(); else this.video.requestPictureInPicture?.().catch(() => {}); }
+    else if (act === 'retry') this.retry();
+    else if (act === 'prev' || act === 'next' || act === 'skip') this.dispatchEvent(new CustomEvent('zap', { detail: act === 'prev' ? -1 : 1 }));
+    else if (act === 'expand' || act === 'close') this.dispatchEvent(new Event(act));
+  }
+
+  buildAttempts(cands) {
+    const s = store.settings;
+    const out = [];
+    const compat = this.canTranscode && s.compat !== 'off' && cands.length;
+    const tc = (c) => ({ ...c, engine: 'mpegts', live: true, transcode: true, label: 'Kompatibilitet', src: transcodeUrl(c.url) });
+    if (compat && s.compat === 'always') out.push(tc(cands[0]));
+    for (const c of cands) {
+      if (s.direct && /^https:/i.test(c.url)) out.push({ ...c, src: c.url, label: `${c.label} direkte` });
+      out.push({ ...c, src: streamUrl(c.url) });
+    }
+    if (compat && s.compat !== 'always') out.push(tc(cands[0]));
+    return out;
+  }
+
+  next() {
+    this.stopEngines();
+    this.reconnects = [];
+    this.idx++;
+    const a = this.attempts[this.idx];
+    if (!a) return this.showError();
+    this.attempt = a;
+    this.retries = 0;
+    this.start(a);
+  }
+
+  start(a) {
+    const token = ++this.token;
+    this.recovered = false;
+    this.started = false;
+    this.el.classList.remove('is-error', 'needs-tap');
+    this.el.classList.add('is-loading');
+    this.r.msg.textContent = this.idx === 0 ? 'Kobler til …' : `Prøver ${a.label.toLowerCase()} …`;
+    this.r.tech.textContent = a.label;
+    clearTimeout(this.watchdog);
+    this.watchdog = setTimeout(() => { if (token === this.token && !this.started) this.fail('Ingen bilde etter 20 sekunder'); }, 20_000);
+    try {
+      if (a.engine === 'hls') this.startHls(a, token);
+      else if (a.engine === 'mpegts') this.startTs(a, token);
+      else this.startNative(a);
+    } catch (err) {
+      this.fail(err.message);
+    }
+  }
+
+  startHls(a, token) {
+    const Hls = window.Hls;
+    if (Hls && Hls.isSupported()) {
+      const hls = (this.hls = new Hls({
+        enableWorker: true, lowLatencyMode: false, backBufferLength: 30, maxBufferLength: 30,
+        manifestLoadingMaxRetry: 1, manifestLoadingTimeOut: 10_000, levelLoadingMaxRetry: 2, fragLoadingMaxRetry: 4,
+        startPosition: !a.live && this.item.resume ? this.item.resume : -1,
+      }));
+      hls.on(Hls.Events.ERROR, (_, d) => {
+        if (token !== this.token || !d.fatal) return;
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !this.recovered) { this.recovered = true; hls.recoverMediaError(); return; }
+        const code = d.response?.code;
+        const media = d.type === Hls.ErrorTypes.MEDIA_ERROR;
+        this.fail(code ? `Leverandøren svarte med feil ${code}` : media ? 'Nettleseren kan ikke spille av formatet' : 'Strømmen svarer ikke', media);
+      });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { if (token === this.token) this.tryPlay(); });
+      hls.loadSource(a.src);
+      hls.attachMedia(this.video);
+    } else if (this.video.canPlayType('application/vnd.apple.mpegurl')) {
+      this.startNative(a);
+    } else throw new Error('HLS støttes ikke i denne nettleseren');
+  }
+
+  startTs(a, token) {
+    const m = window.mpegts;
+    if (!m || !m.getFeatureList().mseLivePlayback) throw new Error('MPEG-TS støttes ikke i denne nettleseren');
+    const p = (this.mp = m.createPlayer(
+      { type: 'mpegts', isLive: a.live !== false, url: new URL(a.src, location.href).href },
+      {
+        enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
+        liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 8, liveBufferLatencyMinRemain: 2,
+      },
+    ));
+    p.on(m.Events.ERROR, (type, detail, info) => {
+      if (token !== this.token) return;
+      if (type === m.ErrorTypes.NETWORK_ERROR) {
+        const code = info?.code;
+        if (this.started && this.retries < 3) return this.reconnect();
+        this.fail(code > 0 ? `Leverandøren svarte med feil ${code}` : 'Strømmen svarer ikke');
+      } else this.fail('Nettleseren kan ikke spille av lyd- eller bildeformatet', true);
+    });
+    p.on(m.Events.LOADING_COMPLETE, () => { if (token === this.token && a.live && this.started) this.reconnect(); });
+    p.attachMediaElement(this.video);
+    p.load();
+    this.tryPlay();
+  }
+
+  startNative(a) {
+    this.video.src = a.src;
+    if (!a.live && this.item.resume) {
+      this.video.addEventListener('loadedmetadata', () => { try { this.video.currentTime = this.item.resume; } catch { /* ok */ } }, { once: true });
+    }
+    this.tryPlay();
+  }
+
+  tryPlay() {
+    const p = this.video.play();
+    if (p?.catch) p.catch((err) => {
+      if (err.name === 'NotAllowedError') {
+        this.el.classList.remove('is-loading');
+        this.el.classList.add('needs-tap');
+      }
+    });
+  }
+
+  // direktesendingen falt ut: koble til samme kilde igjen (maks 4 ganger på 30 sekunder)
+  reconnect() {
+    if (!this.attempt) return;
+    const now = Date.now();
+    this.reconnects = (this.reconnects || []).filter((t) => now - t < 30_000);
+    this.reconnects.push(now);
+    if (this.reconnects.length > 4) { this.reconnects = []; this.fail('Strømmen faller ut hele tiden'); return; }
+    this.retries++;
+    const a = this.attempt, r = this.retries;
+    this.stopEngines();
+    this.retries = r;
+    this.attempt = a;
+    this.start(a);
+    this.started = false;
+  }
+
+  // codec-feil: et annet strømformat har samme lyd/bilde, så hopp rett til kompatibilitetsmodus
+  fail(reason, codec = false) {
+    if (reason) this.lastReason = reason;
+    if (!this.item) return;
+    if (codec && !this.attempt?.transcode) {
+      const tc = this.attempts.findIndex((x, i) => i > this.idx && x.transcode);
+      if (tc > 0) this.idx = tc - 1;
+    }
+    this.next();
+  }
+
+  showError() {
+    this.stopEngines();
+    this.el.classList.remove('is-loading');
+    this.el.classList.add('is-error');
+    const what = this.item?.live ? 'Kanalen starter ikke' : 'Avspillingen starter ikke';
+    this.r.msg.innerHTML = `<strong>${what}</strong><span>${esc(this.lastReason || 'Ukjent feil')}. ${this.item?.live ? 'Kanalen kan være nede, eller kontoen har nådd grensen for samtidige tilkoblinger.' : 'Filen kan være i et format nettleseren ikke støtter.'}</span>`;
+    this.dispatchEvent(new Event('failed'));
+  }
+
+  stopEngines() {
+    this.token++;
+    clearTimeout(this.watchdog);
+    clearTimeout(this.waitTimer);
+    if (this.hls) { try { this.hls.destroy(); } catch { /* ok */ } this.hls = null; }
+    if (this.mp) {
+      try { this.mp.pause(); this.mp.unload(); this.mp.detachMediaElement(); this.mp.destroy(); } catch { /* ok */ }
+      this.mp = null;
+    }
+    const v = this.video;
+    if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); }
+    this.attempt = null;
+  }
+
+  onPlaying() {
+    this.started = true;
+    clearTimeout(this.stable);
+    const token = this.token;
+    this.stable = setTimeout(() => { if (token === this.token) this.retries = 0; }, 15_000);
+    clearTimeout(this.watchdog);
+    clearTimeout(this.waitTimer);
+    this.el.classList.remove('is-loading', 'needs-tap', 'is-error');
+    const h = this.video.videoHeight;
+    if (this.attempt) this.r.tech.textContent = `${this.attempt.label}${h ? `  ${h}p` : ''}`;
+    this.poke();
+    this.dispatchEvent(new Event('playing'));
+  }
+
+  onWaiting() {
+    if (!this.started) return;
+    this.el.classList.add('is-loading');
+    this.r.msg.textContent = 'Laster …';
+    clearTimeout(this.waitTimer);
+    const token = this.token;
+    this.waitTimer = setTimeout(() => {
+      if (token !== this.token) return;
+      if (this.item?.live && this.retries < 3) this.reconnect();
+    }, 12_000);
+  }
+
+  onEnded() {
+    if (this.item?.live) { if (this.retries < 3) this.reconnect(); return; }
+    if (this.item) store.setResume(this.item.id, 0);
+    this.dispatchEvent(new Event('ended'));
+  }
+
+  onMeta() {
+    if (!this.item || this.item.live) return;
+    this.onTime();
+  }
+
+  onTime() {
+    if (!this.item || this.item.live) return;
+    const v = this.video, d = v.duration;
+    if (!isFinite(d) || this.attempt?.transcode) {
+      this.r.t0.textContent = fmtClock(v.currentTime);
+      this.r.t1.textContent = '';
+      return;
+    }
+    this.r.t0.textContent = fmtClock(v.currentTime);
+    this.r.t1.textContent = `−${fmtClock(d - v.currentTime)}`;
+    const p = (v.currentTime / d) * 100;
+    this.r.fill.style.width = `${p}%`;
+    if (document.activeElement !== this.r.seek) this.r.seek.value = String(Math.round(p * 10));
+    const now = Date.now();
+    if (!this.lastSave || now - this.lastSave > 10_000) {
+      this.lastSave = now;
+      if (d - v.currentTime > 60) store.setResume(this.item.id, v.currentTime);
+      else store.setResume(this.item.id, 0);
+    }
+  }
+
+  renderLiveProgress() {
+    if (!this.item?.live) return;
+    const p = this.liveProg;
+    if (!p) { this.r.t0.textContent = this.r.t1.textContent = ''; this.r.fill.style.width = '0%'; return; }
+    this.r.t0.textContent = hm(p.s);
+    this.r.t1.textContent = hm(p.e);
+    this.r.fill.style.width = `${pct(p.s, p.e)}%`;
+  }
+
+  poke() {
+    this.el.classList.remove('is-idle');
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => { if (!this.video.paused && !this.el.matches(':focus-within')) this.el.classList.add('is-idle'); }, 2800);
+  }
+
+  syncVolume() {
+    const v = this.video;
+    this.r.vol.value = String(v.muted ? 0 : v.volume);
+    this.r.mute.innerHTML = icon(v.muted || v.volume === 0 ? 'mute' : 'volume');
+    this.r.vol.style.setProperty('--v', `${(v.muted ? 0 : v.volume) * 100}%`);
+  }
+  saveVolume() {
+    store.setDevice('volume', this.video.volume);
+    store.setDevice('muted', this.video.muted);
+  }
+}

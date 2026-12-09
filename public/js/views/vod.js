@@ -1,0 +1,262 @@
+// Filmer og serier (Xtream VOD, eller /movie/ og /series/ fra M3U)
+import { store } from '../store.js';
+import { $, esc, icon, imgUrl, tokens, debounce, norm } from '../util.js';
+
+const PAGE = 90;
+const clock = (sec) => {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return h ? `${h} t ${m} min` : `${m} min`;
+};
+
+const reEsc = (x) => x.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+// «Okkupert S01E02 - Tittel» → «Tittel»
+const epTitle = (title, show) => title.replace(new RegExp(`^${reEsc(show)}\\s*[-–:]?\\s*`, 'i'), '').replace(/^S\d+\s*E\d+\s*[-–:]?\s*/i, '') || title;
+
+function posterHtml(it, kind) {
+  const resume = kind === 'movies' ? store.resumeAt(it.id) : 0;
+  return `
+    <button class="poster" data-id="${esc(it.id)}">
+      <span class="poster-img">${it.poster ? `<img src="${esc(imgUrl(it.poster))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b></span>
+      <span class="poster-name">${esc(it.name)}</span>
+      ${it.rating ? `<span class="poster-rating">${it.rating.toFixed(1)}</span>` : ''}
+      ${resume ? '<span class="poster-resume" title="Påbegynt"></span>' : ''}
+    </button>`;
+}
+
+function mountGrid(el, r, app, kind) {
+  const lib = app.lib;
+  const isMovies = kind === 'movies';
+  let cat = r.args[0] || 'all';
+  let filter = '';
+  let sort = 'added';
+  let list = [];
+  let shown = 0;
+  let io = null;
+  let alive = true;
+
+  el.innerHTML = `<div class="vod-loading"><span class="loader-line"><i></i></span><p>Henter ${isMovies ? 'filmer' : 'serier'} …</p></div>`;
+
+  const items = () => (isMovies ? lib.movies : lib.series) || [];
+  const cats = () => (isMovies ? lib.movieCats : lib.seriesCats) || [];
+
+  function specials() {
+    const out = [{ id: 'all', name: isMovies ? 'Alle filmer' : 'Alle serier', count: items().length }];
+    if (isMovies) {
+      const cont = items().filter((m) => store.resumeAt(m.id)).length;
+      if (cont) out.push({ id: 'continue', name: 'Fortsett å se', count: cont });
+    }
+    return out;
+  }
+
+  function shell() {
+    el.innerHTML = `
+      <div class="vod">
+        <aside class="cats" aria-label="Kategorier">
+          <label class="mini-search">${icon('search')}<input id="vCatFilter" placeholder="Finn kategori" autocomplete="off"></label>
+          <ul class="cat-list" id="vCats"></ul>
+          <select class="cat-select" id="vCatSelect" aria-label="Kategori"></select>
+        </aside>
+        <section class="vod-main">
+          <header class="vod-head">
+            <h1 id="vTitle"></h1>
+            <label class="mini-search">${icon('search')}<input id="vFilter" placeholder="Finn ${isMovies ? 'film' : 'serie'}" autocomplete="off"></label>
+            <select id="vSort" aria-label="Sortering">
+              <option value="added">Nyeste først</option>
+              <option value="name">A til Å</option>
+              <option value="rating">Best vurdert</option>
+            </select>
+          </header>
+          <div class="vod-scroll" id="vScroll"><div class="posters" id="vGrid"></div><div class="sentinel" id="vMore"></div></div>
+        </section>
+      </div>`;
+    $('#vCatFilter', el).addEventListener('input', drawCats);
+    $('#vCatSelect', el).addEventListener('change', (e) => app.go(`#/${kind}/${encodeURIComponent(e.target.value)}`));
+    $('#vFilter', el).addEventListener('input', debounce((e) => { filter = e.target.value; drawGrid(); }, 150));
+    $('#vSort', el).addEventListener('change', (e) => { sort = e.target.value; drawGrid(); });
+    el.addEventListener('click', (e) => {
+      const p = e.target.closest('.poster[data-id]');
+      if (!p) return;
+      const it = items().find((x) => x.id === p.dataset.id);
+      if (!it) return;
+      if (isMovies) openMovie(it, app); else app.go(`#/show/${encodeURIComponent(it.id)}`);
+    });
+    io = new IntersectionObserver((ents) => { if (ents.some((x) => x.isIntersecting)) more(); }, { root: $('#vScroll', el), rootMargin: '600px' });
+    io.observe($('#vMore', el));
+  }
+
+  function drawCats() {
+    const f = tokens($('#vCatFilter', el)?.value || '');
+    const all = cats().filter((c) => !f.length || f.every((t) => norm(c.name).includes(t)));
+    const row = (c, sp) => `<li><a href="#/${kind}/${encodeURIComponent(c.id)}" class="${c.id === cat ? 'active' : ''} ${sp ? 'special' : ''}"><span>${esc(c.name)}</span><em>${c.count}</em></a></li>`;
+    $('#vCats', el).innerHTML = specials().map((c) => row(c, true)).join('') + '<li class="sep" role="separator"></li>' + all.map((c) => row(c)).join('');
+    $('#vCatSelect', el).innerHTML = [...specials(), ...cats()].map((c) => `<option value="${esc(c.id)}" ${c.id === cat ? 'selected' : ''}>${esc(c.name)} (${c.count})</option>`).join('');
+  }
+
+  function drawGrid() {
+    let l = items();
+    if (cat === 'continue') l = l.filter((m) => store.resumeAt(m.id));
+    else if (cat !== 'all') l = l.filter((m) => m.cat === cat);
+    const f = tokens(filter);
+    if (f.length) l = l.filter((m) => f.every((t) => m.nameN.includes(t)));
+    l = l.slice();
+    if (sort === 'name') l.sort((a, b) => a.name.localeCompare(b.name, 'nb'));
+    else if (sort === 'rating') l.sort((a, b) => b.rating - a.rating);
+    else l.sort((a, b) => b.added - a.added);
+    list = l;
+    shown = 0;
+    const c = [...specials(), ...cats()].find((x) => x.id === cat);
+    $('#vTitle', el).innerHTML = `${esc(c?.name || '')} <em>${l.length.toLocaleString('nb-NO')}</em>`;
+    $('#vGrid', el).innerHTML = l.length ? '' : `<div class="list-empty">${filter ? 'Ingen treff.' : 'Ingenting her.'}</div>`;
+    $('#vScroll', el).scrollTop = 0;
+    more();
+  }
+
+  function more() {
+    if (shown >= list.length) return;
+    const next = list.slice(shown, shown + PAGE);
+    shown += next.length;
+    $('#vGrid', el).insertAdjacentHTML('beforeend', next.map((it) => posterHtml(it, kind)).join(''));
+  }
+
+  (async () => {
+    try {
+      if (isMovies) await lib.loadMovies(); else await lib.loadSeries();
+    } catch (err) {
+      if (alive) el.innerHTML = `<div class="vod-loading is-error"><h2>Fikk ikke hentet ${isMovies ? 'filmer' : 'serier'}</h2><p>${esc(err.message)}</p></div>`;
+      return;
+    }
+    if (!alive) return;
+    if (!items().length) {
+      el.innerHTML = `<div class="vod-loading"><h2>Ingen ${isMovies ? 'filmer' : 'serier'} i spillelisten</h2></div>`;
+      return;
+    }
+    shell();
+    drawCats();
+    drawGrid();
+    const open = r.q.get('open');
+    if (open && isMovies) { const m = items().find((x) => x.id === open); if (m) openMovie(m, app); }
+  })();
+
+  return {
+    update(nr) {
+      const nc = nr.args[0] || 'all';
+      if (nc !== cat && $('#vGrid', el)) { cat = nc; drawCats(); drawGrid(); }
+      const open = nr.q.get('open');
+      if (open && isMovies) { const m = items().find((x) => x.id === open); if (m) openMovie(m, app); }
+    },
+    cleanup() { alive = false; io?.disconnect(); },
+  };
+}
+
+async function openMovie(m, app) {
+  const resume = store.resumeAt(m.id);
+  const draw = (info = {}) => `
+    <div class="movie-detail">
+      <div class="md-poster">${m.poster || info.movie_image ? `<img src="${esc(imgUrl(info.movie_image || m.poster))}" alt="">` : ''}</div>
+      <div class="md-body">
+        <h2>${esc(info.name || m.name)}</h2>
+        <p class="md-meta">${[info.releasedate?.slice(0, 4), info.genre, info.duration?.replace(/^0?(\d+):(\d+):\d+$/, (_, h, mm) => `${Number(h)} t ${Number(mm)} min`), m.rating ? `${m.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
+        <p class="md-plot">${esc(info.plot || info.description || (app.lib.kind === 'xtream' ? 'Henter beskrivelse …' : ''))}</p>
+        ${info.cast ? `<p class="md-cast"><b>Medvirkende</b> ${esc(info.cast)}</p>` : ''}
+        ${info.director ? `<p class="md-cast"><b>Regi</b> ${esc(info.director)}</p>` : ''}
+        <div class="row-actions">
+          <button class="btn btn-primary" data-act="play">${icon('play')}${resume ? `Fortsett fra ${clock(resume)}` : 'Spill av'}</button>
+          ${resume ? '<button class="btn" data-act="restart">Spill fra start</button>' : ''}
+        </div>
+      </div>
+    </div>`;
+  app.modal(draw(m.info || {}), {
+    className: 'modal-movie',
+    onMount: async (box, close) => {
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-act]');
+        if (!b) return;
+        if (b.dataset.act === 'restart') store.setResume(m.id, 0);
+        close();
+        app.playMovie(m);
+      });
+      if (!m.info && app.lib.kind === 'xtream') {
+        const info = await app.lib.movieInfo(m);
+        if (box.isConnected) {
+          box.querySelector('.movie-detail').outerHTML = draw(info);
+          if (!info.plot && !info.description) box.querySelector('.md-plot').textContent = '';
+        }
+      }
+    },
+  });
+}
+
+function mountShow(el, r, app) {
+  const lib = app.lib;
+  let alive = true;
+  let season = null;
+  el.innerHTML = '<div class="vod-loading"><span class="loader-line"><i></i></span><p>Henter serien …</p></div>';
+
+  (async () => {
+    let s;
+    try {
+      await lib.loadSeries();
+      s = lib.series?.find((x) => x.id === r.args[0]);
+      if (!s) throw new Error('Fant ikke serien');
+      await lib.seriesInfo(s);
+    } catch (err) {
+      if (alive) el.innerHTML = `<div class="vod-loading is-error"><h2>Fikk ikke åpnet serien</h2><p>${esc(err.message)}</p><a class="btn" href="#/series">Til serier</a></div>`;
+      return;
+    }
+    if (!alive) return;
+    const info = s.info || {};
+    const started = s.episodes.filter((e) => store.resumeAt(e.id));
+    const resumeEp = started[started.length - 1] || null;
+    const firstEp = s.episodes[0];
+    season = (resumeEp || firstEp)?.season ?? s.seasons[0]?.n;
+
+    const drawEpisodes = () => {
+      const se = s.seasons.find((x) => x.n === season) || s.seasons[0];
+      $('#eps', el).innerHTML = (se?.episodes || []).map((e) => {
+        const playing = app.playing?.id === e.id;
+        const res = store.resumeAt(e.id);
+        return `
+          <li>
+            <button class="ep ${playing ? 'playing' : ''}" data-ep="${esc(e.id)}">
+              <span class="ep-num">${e.num}</span>
+              <span class="ep-main"><b>${esc(epTitle(e.title, s.name))}</b>${e.plot ? `<span>${esc(e.plot)}</span>` : ''}</span>
+              <span class="ep-dur">${res ? 'Påbegynt' : esc(e.duration?.replace(/^00:(\d+):\d+$/, (_, m) => `${Number(m)} min`) || '')}</span>
+              ${icon('play')}
+            </button>
+          </li>`;
+      }).join('');
+      el.querySelectorAll('[data-season]').forEach((b) => b.setAttribute('aria-selected', String(Number(b.dataset.season) === season)));
+    };
+
+    el.innerHTML = `
+      <div class="show">
+        <a class="back" href="#/series">${icon('back')}Serier</a>
+        <header class="show-hero">
+          <div class="show-poster">${s.poster ? `<img src="${esc(imgUrl(s.poster))}" alt="">` : ''}</div>
+          <div class="show-body">
+            <h1>${esc(s.name)}</h1>
+            <p class="md-meta">${[s.year || info.releaseDate?.slice(0, 4), s.genre || info.genre, `${s.seasons.length} sesong${s.seasons.length === 1 ? '' : 'er'}`, s.rating ? `${s.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
+            <p class="md-plot">${esc(s.plot || info.plot || '')}</p>
+            ${firstEp ? `<div class="row-actions"><button class="btn btn-primary" data-ep="${esc((resumeEp || firstEp).id)}">${icon('play')}${resumeEp ? `Fortsett sesong ${resumeEp.season}, episode ${resumeEp.num}` : 'Spill første episode'}</button></div>` : ''}
+          </div>
+        </header>
+        <div class="seasons" role="tablist" aria-label="Sesonger">
+          ${s.seasons.map((x) => `<button role="tab" data-season="${x.n}" aria-selected="${x.n === season}">Sesong ${x.n}</button>`).join('')}
+        </div>
+        <ol class="eps" id="eps"></ol>
+      </div>`;
+    drawEpisodes();
+    el.addEventListener('click', (e) => {
+      const sb = e.target.closest('[data-season]');
+      if (sb) { season = Number(sb.dataset.season); drawEpisodes(); return; }
+      const eb = e.target.closest('[data-ep]');
+      if (eb) { const ep = s.episodes.find((x) => x.id === eb.dataset.ep); if (ep) app.playEpisode(s, ep); }
+    });
+  })();
+
+  return { cleanup() { alive = false; } };
+}
+
+export const movies = { mount: (el, r, app) => mountGrid(el, r, app, 'movies') };
+export const series = { mount: (el, r, app) => mountGrid(el, r, app, 'series') };
+export const show = { mount: mountShow };

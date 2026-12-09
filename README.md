@@ -1,0 +1,51 @@
+# Sendetid
+
+IPTV-spiller for nettleseren. Støtter **Xtream Codes** og **M3U-lenker**, med TV-guide (XMLTV), søk etter kamper og programmer i hele guiden, filmer og serier, og egen innlogging per person.
+
+## Hva den gjør
+
+- **Hjem:** sport som går akkurat nå, det som starter de neste timene, sist sett og favoritter.
+- **Direkte:** kategorier, kanaler med nå-program og fremdrift, spiller med programinfo og «senere på kanalen». Pil opp/ned bytter kanal.
+- **TV-guide:** rutenett for i dag og de neste dagene, med rød nå-linje. HD/FHD-varianter av samme kanal slås sammen.
+- **Søk:** skriv et lag eller en turnering, og få treff i hele guiden: «Direkte nå» først, deretter per dag, med knapp rett til kanalen.
+- **Filmer og serier:** plakater, beskrivelser, sesonger og episoder, og avspilling fortsetter der du slapp.
+- **Brukere:** hver person har egne spillelister, favoritter og innstillinger lagret på serveren, så de følger med på alle enheter. Egne lenker: `/kristoffer`, `/thomas`.
+
+## Hvorfor det trengs en server
+
+IPTV-leverandører tillater nesten aldri at nettleseren henter strømmen direkte (CORS), og de fleste bruker `http://`, som nettlesere blokkerer på en `https://`-side. Serveren henter derfor spillelister, TV-guide og strømmer på vegne av nettleseren. Den parser også store XMLTV-filer med strømming og holder en søkbar indeks i minnet.
+
+All videotrafikk går gjennom serveren. På Railway betyr det utgående trafikk: én HD-strøm er omtrent 2–4 GB i timen.
+
+## Miljøvariabler
+
+| Variabel | Beskrivelse |
+|---|---|
+| `USERS` | Brukere og startpassord: `Kristoffer:passord1,Thomas:passord2`. Uten denne er appen åpen for alle (bare til lokal bruk). |
+| `SESSION_SECRET` | Tilfeldig streng for innloggingscookies. Lages automatisk og lagres på volumet hvis den mangler. |
+| `DATA_DIR` | Hvor brukerdata lagres. På Railway brukes volumet automatisk (`RAILWAY_VOLUME_MOUNT_PATH`). |
+| `EPG_DAYS` | Hvor mange dager frem guiden holdes i minnet (standard 3). |
+| `EPG_PAST_HOURS` | Timer bakover (standard 4). |
+| `USER_AGENT` | User-Agent mot leverandøren (standard VLC). |
+| `MAX_TRANSCODES` | Maks samtidige strømmer i kompatibilitetsmodus (standard 3). |
+| `ALLOW_PRIVATE` | `1` tillater adresser på lokalt nett (sperret som standard). |
+
+Passord kan byttes i appen under Innstillinger. Da lagres et nytt passord (hash) på volumet, og det overstyrer `USERS`.
+
+## Railway
+
+1. Koble repoet til en tjeneste. Dockerfilen installerer Node og ffmpeg.
+2. Legg til et volum montert på `/data`.
+3. Sett `USERS` (og gjerne `SESSION_SECRET`).
+4. Generer et domene.
+
+## Lokalt
+
+```bash
+npm install
+npm start          # http://localhost:3000
+```
+
+## Kompatibilitetsmodus
+
+Noen kanaler har AC3/E-AC3-lyd som Chrome og Firefox ikke kan spille. Da gjør serveren om lyden til AAC med ffmpeg (bildet kopieres uendret). Velg «Ved feil» (standard), «Alltid» eller «Av» under Innstillinger.

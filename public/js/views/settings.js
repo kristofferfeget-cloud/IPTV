@@ -1,0 +1,188 @@
+// Innstillinger: spillelister, avspilling, TV-guide, konto og passord
+import { api } from '../api.js';
+import { store } from '../store.js';
+import { profileForm } from './profiles.js';
+import { $, esc, icon, fullDay, hm } from '../util.js';
+
+export function mount(el, r, app) {
+  const lib = app.lib;
+  const s = () => store.settings;
+
+  const opt = (key, value, label) => `<option value="${value}" ${String(s()[key]) === String(value) ? 'selected' : ''}>${label}</option>`;
+
+  const epgState = () => {
+    const epg = app.epg;
+    if (!lib.epgUrl) return 'Ikke koblet til';
+    if (epg?.status === 'ready') return `Klar, ${(epg.info?.programmes || 0).toLocaleString('nb-NO')} programmer`;
+    if (epg?.status === 'error') return `Feilet: ${esc(epg.error || '')}`;
+    return 'Laster …';
+  };
+
+  const draw = () => {
+    const acc = lib.account;
+    const epg = app.epg;
+    const active = store.active;
+    el.innerHTML = `
+      <div class="settings">
+        <h1>Innstillinger</h1>
+
+        <section class="set-sec">
+          <header><h2>Spillelister</h2><p>Lagres på kontoen til ${esc(app.user?.name || 'deg')}, så de er der på alle enheter.</p></header>
+          <ul class="plist">
+            ${store.profiles.map((p) => `
+              <li class="${p.id === active?.id ? 'active' : ''}">
+                <button class="plist-main" data-use="${esc(p.id)}" ${p.id === active?.id ? 'aria-current="true"' : ''}>
+                  <b>${esc(p.name)}</b><span>${p.kind === 'xtream' ? 'Xtream Codes' : 'M3U'}${p.id === active?.id ? '  <em>I bruk</em>' : ''}</span>
+                </button>
+                <button class="icon-btn" data-edit="${esc(p.id)}" title="Endre" aria-label="Endre ${esc(p.name)}">${icon('settings')}</button>
+                <button class="icon-btn danger" data-del="${esc(p.id)}" title="Slett" aria-label="Slett ${esc(p.name)}">${icon('trash')}</button>
+              </li>`).join('')}
+          </ul>
+          <button class="btn" id="addP">${icon('plus')}Legg til spilleliste</button>
+        </section>
+
+        ${acc ? `
+        <section class="set-sec">
+          <header><h2>Abonnement</h2></header>
+          <dl class="facts">
+            <div><dt>Status</dt><dd>${acc.status === 'Active' ? 'Aktivt' : esc(acc.status || 'Ukjent')}${acc.trial ? ' (prøveperiode)' : ''}</dd></div>
+            <div><dt>Utløper</dt><dd>${acc.expires ? esc(fullDay(acc.expires)) : 'Aldri'}</dd></div>
+            <div><dt>Samtidige strømmer</dt><dd>${acc.maxConnections ?? 'Ukjent'}</dd></div>
+            <div><dt>Kanaler</dt><dd>${lib.channels.length.toLocaleString('nb-NO')}</dd></div>
+          </dl>
+        </section>` : ''}
+
+        <section class="set-sec">
+          <header><h2>Avspilling</h2></header>
+          <label class="set-row"><span><b>Strømformat</b><small>Hvis en kanal hakker eller ikke starter, prøv det andre formatet.</small></span>
+            <select data-set="format">${opt('format', 'auto', 'Automatisk')}${opt('format', 'ts', 'MPEG-TS først')}${opt('format', 'hls', 'HLS først')}</select></label>
+          ${app.config.transcode ? `
+          <label class="set-row"><span><b>Kompatibilitetsmodus</b><small>Serveren gjør om lyden til et format alle nettlesere støtter. Hjelper når det er bilde uten lyd, eller kanalen ikke starter.</small></span>
+            <select data-set="compat">${opt('compat', 'fallback', 'Ved feil')}${opt('compat', 'always', 'Alltid')}${opt('compat', 'off', 'Av')}</select></label>` : ''}
+          <label class="set-row"><span><b>Spill https-strømmer direkte</b><small>Sparer serveren for trafikk, men virker bare hvis leverandøren tillater det.</small></span>
+            <input type="checkbox" class="switch" data-set="direct" ${s().direct ? 'checked' : ''}></label>
+        </section>
+
+        <section class="set-sec">
+          <header><h2>TV-guide</h2></header>
+          <dl class="facts">
+            <div><dt>Status</dt><dd id="epgState">${epgState()}</dd></div>
+            ${epg?.loadedAt ? `<div><dt>Sist hentet</dt><dd>${hm(epg.loadedAt)}</dd></div>` : ''}
+          </dl>
+          <label class="set-row"><span><b>Tidsforskyvning</b><small>Bruk dette hvis programmene i guiden ligger feil med hele timer.</small></span>
+            <select data-set="epgOffset">${[-3, -2, -1, 0, 1, 2, 3].map((h) => opt('epgOffset', h, h === 0 ? 'Ingen' : `${h > 0 ? '+' : ''}${h} t`)).join('')}</select></label>
+          <div class="row-actions"><button class="btn" id="reloadEpg" ${lib.epgUrl ? '' : 'disabled'}>${icon('refresh')}Hent TV-guiden på nytt</button></div>
+        </section>
+
+        ${app.config.multi ? `
+        <section class="set-sec">
+          <header><h2>Kontoen din</h2><p>Logget inn som ${esc(app.user?.name || '')}. Din egen lenke er <a href="/${esc(app.user?.key || '')}">${esc(location.host)}/${esc(app.user?.key || '')}</a>.</p></header>
+          <form class="pw-form" id="pwForm">
+            <label class="field"><span>Nåværende passord</span><input type="password" name="current" autocomplete="current-password" required></label>
+            <label class="field"><span>Nytt passord</span><input type="password" name="next" autocomplete="new-password" minlength="6" required></label>
+            <p class="form-error" role="alert"></p>
+            <div class="row-actions">
+              <button class="btn" type="submit">Bytt passord</button>
+              <button class="btn" type="button" id="logout">${icon('logout')}Logg ut</button>
+            </div>
+          </form>
+        </section>` : ''}
+
+        <section class="set-sec">
+          <header><h2>Hurtigtaster</h2></header>
+          <dl class="keys">
+            <div><dt><kbd>/</kbd></dt><dd>Søk</dd></div>
+            <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Forrige og neste kanal</dd></div>
+            <div><dt><kbd>Mellomrom</kbd></dt><dd>Spill av og pause</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>Fullskjerm</dd></div>
+            <div><dt><kbd>M</kbd></dt><dd>Lyd av og på</dd></div>
+            <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Spol 10 sekunder i filmer</dd></div>
+          </dl>
+        </section>
+      </div>`;
+  };
+
+  const openForm = (profile) => {
+    app.modal(`<h2 class="modal-h">${profile ? 'Endre spilleliste' : 'Legg til spilleliste'}</h2><div id="pfBox"></div>`, {
+      className: 'modal-form',
+      onMount: (m, close) => profileForm(m.querySelector('#pfBox'), {
+        profile,
+        submitLabel: 'Lagre og koble til',
+        onCancel: close,
+        onSave: async (data) => {
+          if (profile) { store.updateProfile(profile.id, data); store.setActive(profile.id); } else store.addProfile(data);
+          await store.flush();
+          close();
+          app.startActive();
+        },
+      }),
+    });
+  };
+
+  el.addEventListener('change', (e) => {
+    const k = e.target.dataset.set;
+    if (!k) return;
+    let v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    if (k === 'epgOffset') v = Number(v);
+    store.set(k, v);
+    if (k === 'epgOffset') { app.toast('Tidsforskyvningen er lagret. Guiden lastes på nytt.'); app.startActive(); return; }
+    app.toast('Lagret');
+  });
+
+  el.addEventListener('click', async (e) => {
+    const use = e.target.closest('[data-use]');
+    if (use) {
+      if (use.dataset.use === store.active?.id) return;
+      store.setActive(use.dataset.use);
+      await store.flush();
+      app.startActive();
+      return;
+    }
+    const ed = e.target.closest('[data-edit]');
+    if (ed) return openForm(store.profiles.find((p) => p.id === ed.dataset.edit));
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      const p = store.profiles.find((x) => x.id === del.dataset.del);
+      app.modal(`<h2 class="modal-h">Slette ${esc(p.name)}?</h2><p>Spillelisten, favorittene og historikken for den fjernes fra kontoen din. IPTV-abonnementet ditt påvirkes ikke.</p><div class="row-actions"><button class="btn btn-danger" id="yes">Slett</button><button class="btn" data-close>Avbryt</button></div>`, {
+        onMount: (m, close) => m.querySelector('#yes').addEventListener('click', async () => {
+          const wasActive = p.id === store.active?.id;
+          store.removeProfile(p.id);
+          await store.flush();
+          close();
+          if (wasActive) app.startActive(); else draw();
+        }),
+      });
+      return;
+    }
+    if (e.target.closest('#addP')) return openForm(null);
+    if (e.target.closest('#reloadEpg')) {
+      app.toast('Henter TV-guiden på nytt');
+      app.epg.schedCache.clear();
+      app.epg.start(true);
+      return;
+    }
+    if (e.target.closest('#logout')) {
+      await store.flush();
+      app.player?.stop();
+      await api.logout();
+      location.href = '/';
+    }
+  });
+
+  el.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'pwForm') return;
+    e.preventDefault();
+    const f = e.target;
+    const err = f.querySelector('.form-error');
+    err.textContent = '';
+    try {
+      await api.changePassword(f.current.value, f.next.value);
+      f.reset();
+      app.toast('Passordet er byttet');
+    } catch (ex) { err.textContent = ex.message; }
+  });
+
+  draw();
+  const off = app.on('epg-status', () => { const d = $('#epgState', el); if (d) d.innerHTML = epgState(); });
+  return { cleanup: off };
+}
