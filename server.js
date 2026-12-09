@@ -17,6 +17,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const AUTH_COOKIE = 'sendetid_auth';
+// versjon brukes av nettleseren til å oppdage at en ny utgave er lagt ut
+const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice(0, 12);
 const users = createUsers({ dataDir: DATA_DIR, usersEnv: process.env.USERS, secret: process.env.SESSION_SECRET });
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -100,6 +102,7 @@ const routes = {
       user: u ? { key: u.key, name: u.name } : null,
       transcode: hasFfmpeg,
       videoTranscode: videoTranscodeAllowed,
+      version: VERSION,
     });
   },
 
@@ -192,7 +195,13 @@ function serveFile(req, res, file, cache) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(req, res, 404, { error: 'Ikke funnet' });
     const type = MIME[path.extname(file)] || 'application/octet-stream';
-    const headers = { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': cache };
+    const lastMod = st.mtime.toUTCString();
+    const since = req.headers['if-modified-since'];
+    if (since && Math.floor(st.mtimeMs / 1000) <= Math.floor(Date.parse(since) / 1000)) {
+      res.writeHead(304, { 'Cache-Control': cache, 'Last-Modified': lastMod });
+      return res.end();
+    }
+    const headers = { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': cache, 'Last-Modified': lastMod };
     res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);
@@ -209,7 +218,7 @@ function serveStatic(req, res, pathname) {
   let f = path.normalize(path.join(PUBLIC, decodeURIComponent(pathname)));
   if (!f.startsWith(PUBLIC)) return send(req, res, 403, { error: 'Nei' });
   if (pathname === '/' || !path.extname(pathname)) f = path.join(PUBLIC, 'index.html');
-  const cache = f.endsWith('.html') ? 'no-cache' : 'public, max-age=300';
+  const cache = 'no-cache';
   serveFile(req, res, f, cache);
 }
 

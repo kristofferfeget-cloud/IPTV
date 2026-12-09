@@ -597,6 +597,7 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
 .pd-chans .btn { height: 46px; padding-left: 8px; }
 .pd-chans .btn-primary .logo { background: rgba(35, 20, 0, .15); }
 
+.update-bar { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; border-radius: 14px; background: var(--raised); border: 1px solid var(--amber); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); font-weight: 600; }
 .toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; display: grid; gap: 8px; justify-items: center; pointer-events: none; }
 .toast { padding: 10px 16px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 600; font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); animation: rise .18s ease-out; transition: opacity .3s; }
 .toast.error { background: var(--live); color: #fff; }

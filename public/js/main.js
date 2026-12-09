@@ -47,6 +47,7 @@ async function boot() {
   }
   if (app.config.multi && !app.config.user) return renderLogin(root, app, boot);
   app.user = app.config.user;
+  watchForUpdates();
   try {
     const { data } = await api.getData();
     store.init(data);
@@ -422,6 +423,29 @@ setInterval(() => {
   refreshPlayerInfo();
   app.emit('tick');
 }, 20_000);
+
+// ---------- ny versjon ----------
+// Når en ny utgave er lagt ut: last inn på nytt med en gang hvis ingenting spilles,
+// ellers vis en knapp. Slik blir ingen sittende med gammel kode i en åpen fane.
+let updateTimer = null;
+function watchForUpdates() {
+  if (updateTimer) return;
+  const mine = app.config?.version;
+  const check = async () => {
+    let cfg;
+    try { cfg = await api.config(); } catch { return; }
+    if (!cfg.version || !mine || cfg.version === mine) return;
+    clearInterval(updateTimer);
+    if (!app.player?.active) { await store.flush(); location.reload(); return; }
+    const bar = document.createElement('div');
+    bar.className = 'update-bar';
+    bar.innerHTML = `<span>Sendetid er oppdatert.</span><button class="btn btn-primary">Last inn på nytt</button>`;
+    bar.querySelector('button').onclick = async () => { await store.flush(); location.reload(); };
+    document.body.append(bar);
+  };
+  updateTimer = setInterval(check, 60_000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}
 
 // ---------- hurtigtaster ----------
 document.addEventListener('keydown', (e) => {
