@@ -4,6 +4,10 @@ import { streamUrl, transcodeUrl } from './api.js';
 import { icon, esc, hm, pct, clamp } from './util.js';
 import { store } from './store.js';
 
+// Leverandørkoder: «opptatt» (grense for tilkoblinger/kvote) og «avvist» (konto/IP)
+const LIMIT_CODES = new Set([429, 456, 458, 460, 461, 462, 509]);
+const DENY_CODES = new Set([401, 403, 405, 406, 407, 451]);
+
 const fmtClock = (s) => {
   if (!isFinite(s)) return '';
   s = Math.max(0, Math.floor(s));
@@ -114,6 +118,8 @@ export class Player extends EventTarget {
     this.attempts = this.buildAttempts(item.candidates || []);
     this.idx = -1;
     this.lastReason = '';
+    this.lastHint = '';
+    this.limitTries = 0;
     this.el.classList.remove('is-empty', 'is-error');
     this.el.classList.toggle('is-live', !!item.live);
     this.r.logo.innerHTML = item.logoHtml || '';
@@ -220,8 +226,9 @@ export class Player extends EventTarget {
         if (token !== this.token || !d.fatal) return;
         if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !this.recovered) { this.recovered = true; hls.recoverMediaError(); return; }
         const code = d.response?.code;
+        if (code >= 400) return this.providerError(code);
         const media = d.type === Hls.ErrorTypes.MEDIA_ERROR;
-        this.fail(code ? `Leverandøren svarte med feil ${code}` : media ? 'Nettleseren kan ikke spille av formatet' : 'Strømmen svarer ikke', media);
+        this.fail(media ? 'Nettleseren kan ikke spille av formatet' : 'Strømmen svarer ikke', media);
       });
       hls.on(Hls.Events.MANIFEST_PARSED, () => { if (token === this.token) this.tryPlay(); });
       hls.loadSource(a.src);
@@ -245,8 +252,9 @@ export class Player extends EventTarget {
       if (token !== this.token) return;
       if (type === m.ErrorTypes.NETWORK_ERROR) {
         const code = info?.code;
+        if (code >= 400) return this.providerError(code);
         if (this.started && this.retries < 3) return this.reconnect();
-        this.fail(code > 0 ? `Leverandøren svarte med feil ${code}` : 'Strømmen svarer ikke');
+        this.fail('Strømmen svarer ikke');
       } else this.fail('Nettleseren kan ikke spille av lyd- eller bildeformatet', true);
     });
     p.on(m.Events.LOADING_COMPLETE, () => { if (token === this.token && a.live && this.started) this.reconnect(); });
@@ -285,13 +293,46 @@ export class Player extends EventTarget {
     this.stopEngines();
     this.retries = r;
     this.attempt = a;
-    this.start(a);
     this.started = false;
+    this.el.classList.add('is-loading');
+    this.r.msg.textContent = 'Kobler til på nytt …';
+    const token = this.token;
+    this.retryTimer = setTimeout(() => { if (token === this.token) this.start(a); }, 2500);
+  }
+
+  // leverandøren svarte med en feilkode
+  providerError(code) {
+    if (!this.item) return;
+    if (LIMIT_CODES.has(code)) {
+      // ofte teller leverandøren forrige tilkobling noen sekunder til: vent og prøv samme kilde igjen
+      this.limitTries++;
+      if (this.limitTries <= 3) {
+        const wait = [3000, 6000, 10000][this.limitTries - 1];
+        const a = this.attempts[this.idx];
+        this.stopEngines();
+        this.attempt = a;
+        this.el.classList.add('is-loading');
+        this.r.msg.textContent = `Kontoen er opptatt hos leverandøren (kode ${code}). Prøver igjen om ${wait / 1000} sekunder …`;
+        const token = this.token;
+        this.retryTimer = setTimeout(() => { if (token === this.token) this.start(a); }, wait);
+        return;
+      }
+      this.lastReason = `Leverandøren sier at kontoen er opptatt (kode ${code})`;
+      this.lastHint = 'Det betyr nesten alltid at grensen for samtidige strømmer er nådd. Lukk andre apper, TV-bokser eller faner som bruker samme IPTV-konto, vent litt og trykk Prøv igjen.';
+      return this.showError();
+    }
+    if (DENY_CODES.has(code)) {
+      this.lastReason = `Leverandøren avviste strømmen (kode ${code})`;
+      this.lastHint = 'Kontoen kan være utløpt eller sperret, eller leverandøren tillater ikke avspilling via en server.';
+      return this.showError();
+    }
+    if (code === 404) { this.lastReason = 'Kanalen finnes ikke hos leverandøren (kode 404)'; return this.next(); }
+    this.fail(`Leverandøren har problemer med kanalen (kode ${code})`);
   }
 
   // codec-feil: et annet strømformat har samme lyd/bilde, så hopp rett til kompatibilitetsmodus
   fail(reason, codec = false) {
-    if (reason) this.lastReason = reason;
+    if (reason && !/kode \d{3}/.test(this.lastReason || '')) this.lastReason = reason;
     if (!this.item) return;
     if (codec && !this.attempt?.transcode) {
       const tc = this.attempts.findIndex((x, i) => i > this.idx && x.transcode);
@@ -305,7 +346,8 @@ export class Player extends EventTarget {
     this.el.classList.remove('is-loading');
     this.el.classList.add('is-error');
     const what = this.item?.live ? 'Kanalen starter ikke' : 'Avspillingen starter ikke';
-    this.r.msg.innerHTML = `<strong>${what}</strong><span>${esc(this.lastReason || 'Ukjent feil')}. ${this.item?.live ? 'Kanalen kan være nede, eller kontoen har nådd grensen for samtidige tilkoblinger.' : 'Filen kan være i et format nettleseren ikke støtter.'}</span>`;
+    const hint = this.lastHint || (this.item?.live ? 'Kanalen kan være nede, eller kontoen har nådd grensen for samtidige tilkoblinger.' : 'Filen kan være i et format nettleseren ikke støtter.');
+    this.r.msg.innerHTML = `<strong>${what}</strong><span>${esc(this.lastReason || 'Ukjent feil')}. ${esc(hint)}</span>`;
     this.dispatchEvent(new Event('failed'));
   }
 
@@ -313,6 +355,8 @@ export class Player extends EventTarget {
     this.token++;
     clearTimeout(this.watchdog);
     clearTimeout(this.waitTimer);
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.stable);
     if (this.hls) { try { this.hls.destroy(); } catch { /* ok */ } this.hls = null; }
     if (this.mp) {
       try { this.mp.pause(); this.mp.unload(); this.mp.detachMediaElement(); this.mp.destroy(); } catch { /* ok */ }
@@ -325,6 +369,7 @@ export class Player extends EventTarget {
 
   onPlaying() {
     this.started = true;
+    this.limitTries = 0;
     clearTimeout(this.stable);
     const token = this.token;
     this.stable = setTimeout(() => { if (token === this.token) this.retries = 0; }, 15_000);
@@ -344,9 +389,13 @@ export class Player extends EventTarget {
     clearTimeout(this.waitTimer);
     const token = this.token;
     this.waitTimer = setTimeout(() => {
-      if (token !== this.token) return;
-      if (this.item?.live && this.retries < 3) this.reconnect();
-    }, 12_000);
+      if (token !== this.token || !this.item?.live) return;
+      const v = this.video, b = v.buffered;
+      if (b.length && b.end(b.length - 1) - v.currentTime > 1.5) { v.currentTime = b.end(b.length - 1) - 0.5; return; }
+      this.waitTimer = setTimeout(() => {
+        if (token === this.token && this.retries < 3) this.reconnect();
+      }, 10_000);
+    }, 4_000);
   }
 
   onEnded() {
