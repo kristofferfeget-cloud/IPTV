@@ -188,7 +188,33 @@ const routes = {
   },
 };
 
-const OPEN_ROUTES = new Set(['GET /api/config', 'POST /api/login', 'POST /api/logout']);
+// MIDLERTIDIG: sammenligner leverandørens svar for ulike User-Agent/Origin (ingen innlogging brukes)
+routes['GET /api/diag-ua'] = async (req, res) => {
+  const uas = {
+    vlc: 'VLC/3.0.21 LibVLC/3.0.21',
+    chrome: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    okhttp: 'okhttp/4.12.0',
+    tivimate: 'TiviMate/5.1.6 (Android 12)',
+    none: '',
+  };
+  const out = {};
+  for (const path of ['/player_api.php', '/player_api.php?username=x&password=y', '/live/x/y/1.ts']) {
+    for (const [name, ua] of Object.entries(uas)) {
+      for (const withOrigin of [false, true]) {
+        const h = {};
+        if (ua) h['User-Agent'] = ua;
+        if (withOrigin) { h.Origin = 'https://sendetid-production.up.railway.app'; h.Referer = 'https://sendetid-production.up.railway.app/'; }
+        try {
+          const r = await fetch('http://cf.voxecure.com' + path, { redirect: 'manual', headers: h, signal: AbortSignal.timeout(8000) });
+          const body = (await r.text()).slice(0, 80).replace(/\s+/g, ' ');
+          out[`${path} | ${name}${withOrigin ? ' +origin' : ''}`] = `${r.status} ${body}`;
+        } catch (e) { out[`${path} | ${name}${withOrigin ? ' +origin' : ''}`] = 'ERR ' + (e.cause?.code || e.message); }
+      }
+    }
+  }
+  send(req, res, 200, out);
+};
+const OPEN_ROUTES = new Set(['GET /api/config', 'POST /api/login', 'POST /api/logout', 'GET /api/diag-ua']);
 
 // ---------- statiske filer ----------
 function serveFile(req, res, file, cache) {
