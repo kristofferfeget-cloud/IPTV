@@ -122,6 +122,7 @@ export class Player extends EventTarget {
     this.limitTries = 0;
     this.directReached = false;
     this.serverRefused = 0;
+    this.loggedOk = false;
     this.el.classList.remove('is-empty', 'is-error');
     this.el.classList.toggle('is-live', !!item.live);
     this.r.logo.innerHTML = item.logoHtml || '';
@@ -181,10 +182,13 @@ export class Player extends EventTarget {
     const tc = (c) => ({ ...c, engine: 'mpegts', live: true, transcode: true, label: 'Kompatibilitet via server', src: transcodeUrl(c.url) });
     // Via serveren først: et mislykket direkteforsøk kan likevel bruke opp kontoens
     // eneste tilkobling hos leverandøren, så direkte er bare reserve.
+    // Har denne enheten erfart at kontoen avviser serveren mens direkte virker, går vi rett på direkte
+    const directs = direct ? cands.map((c) => ({ ...c, src: directUrl(c.url), direct: true, label: `${c.label} direkte` })) : [];
+    if (direct && store.device[`directFirst:${store.active?.id}`]) out.push(...directs);
     if (compat && s.compat === 'always') out.push(tc(cands[0]));
     if (viaServer) for (const c of cands) out.push({ ...c, src: streamUrl(c.url), label: `${c.label} via server` });
     if (compat && s.compat !== 'always') out.push(tc(cands[0]));
-    if (direct) for (const c of cands) out.push({ ...c, src: directUrl(c.url), direct: true, label: `${c.label} direkte` });
+    if (!out.includes(directs[0])) out.push(...directs);
     return out;
   }
 
@@ -413,6 +417,11 @@ export class Player extends EventTarget {
   }
 
   onPlaying() {
+    if (!this.started && this.attempt) {
+      // husk at direkte virker for denne kontoen på denne enheten når serveren ble avvist
+      if (this.attempt.direct && this.serverRefused && store.active) store.setDevice(`directFirst:${store.active.id}`, true);
+      if (!this.loggedOk) { this.loggedOk = true; api.diag({ kind: 'play', test: `ok-${this.attempt.direct ? 'direct' : 'server'}-${this.attempt.engine}`, status: 200 }); }
+    }
     this.started = true;
     this.limitTries = 0;
     clearTimeout(this.stable);
