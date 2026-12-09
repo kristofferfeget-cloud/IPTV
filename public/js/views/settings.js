@@ -47,7 +47,7 @@ export function mount(el, r, app) {
           <dl class="facts">
             <div><dt>Status</dt><dd>${acc.status === 'Active' ? 'Aktivt' : esc(acc.status || 'Ukjent')}${acc.trial ? ' (prøveperiode)' : ''}</dd></div>
             <div><dt>Utløper</dt><dd>${acc.expires ? esc(fullDay(acc.expires)) : 'Aldri'}</dd></div>
-            <div><dt>Samtidige strømmer</dt><dd>${acc.maxConnections ?? 'Ukjent'}</dd></div>
+            <div><dt>Strømmer i bruk</dt><dd id="accActive">${acc.activeCons} av ${acc.maxConnections ?? '?'}</dd></div>
             <div><dt>Kanaler</dt><dd>${lib.channels.length.toLocaleString('nb-NO')}</dd></div>
           </dl>
         </section>` : ''}
@@ -183,6 +183,8 @@ export function mount(el, r, app) {
   });
 
   draw();
+  // hent fersk status fra leverandøren
+  if (lib.kind === 'xtream') app.player?.accountStatus?.().then((st) => { const d = $('#accActive', el); if (st && d) d.textContent = `${st.active} av ${st.max}`; }).catch(() => {});
   const off = app.on('epg-status', () => { const d = $('#epgState', el); if (d) d.innerHTML = epgState(); });
   return { cleanup: off };
 }

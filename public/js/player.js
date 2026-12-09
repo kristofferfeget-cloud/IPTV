@@ -1,15 +1,8 @@
 // Videospilleren. Prøver hver kandidat i tur og orden (TS, HLS, kompatibilitetsmodus)
 // til noe spiller, og kobler til på nytt hvis en direktesending faller ut.
 import { streamUrl, transcodeUrl } from './api.js';
-import { icon, esc, hm, pct, clamp } from './util.js';
+import { icon, esc, hm, pct, clamp, directUrl } from './util.js';
 import { store } from './store.js';
-
-// Strømmen hentes helst direkte av nettleseren (brukerens egen IP). På en https-side
-// må adressen også være https, ellers blokkerer nettleseren den.
-const directUrl = (u) => {
-  if (location.protocol !== 'https:' || !u.startsWith('http://')) return u;
-  return 'https://' + u.slice(7).replace(/^([^/]+):80(?=\/|$)/, '$1');
-};
 
 // Leverandørkoder: «opptatt» (grense for tilkoblinger/kvote) og «avvist» (konto/IP)
 const LIMIT_CODES = new Set([429, 456, 458, 460, 461, 462, 509]);
@@ -333,8 +326,10 @@ export class Player extends EventTarget {
         return;
       }
       this.lastReason = `Leverandøren sier at kontoen er opptatt (kode ${code})`;
-      this.lastHint = 'Det betyr nesten alltid at grensen for samtidige strømmer er nådd. Lukk andre apper, TV-bokser eller faner som bruker samme IPTV-konto, vent litt og trykk Prøv igjen.';
-      return this.showError();
+      this.lastHint = 'Lukk andre apper, TV-bokser eller faner som bruker samme IPTV-konto, vent litt og trykk Prøv igjen.';
+      this.showError();
+      this.explainLimit(code);
+      return;
     }
     if (DENY_CODES.has(code)) {
       this.lastReason = `Leverandøren avviste strømmen (kode ${code})`;
@@ -355,6 +350,21 @@ export class Player extends EventTarget {
       if (tc > 0) this.idx = tc - 1;
     }
     this.next();
+  }
+
+  // spør leverandøren hvor mange strømmer den selv mener er i bruk
+  async explainLimit(code) {
+    if (!this.accountStatus) return;
+    const token = this.token;
+    let st;
+    try { st = await this.accountStatus(); } catch { return; }
+    if (!st || token !== this.token || !this.el.classList.contains('is-error')) return;
+    const span = this.r.msg.querySelector('span');
+    if (!span) return;
+    const { active, max } = st;
+    span.textContent = active >= max
+      ? `Leverandøren melder at ${active} av ${max} strøm${max === 1 ? '' : 'mer'} er i bruk akkurat nå, så kontoen brukes et annet sted (for eksempel på TV-en). Stopp avspillingen der, eller vent til den er ferdig, og trykk Prøv igjen.`
+      : `Leverandøren melder at bare ${active} av ${max} strøm${max === 1 ? '' : 'mer'} er i bruk, men nekter likevel (kode ${code}). Da låser den sannsynligvis kontoen til én IP-adresse eller én type app. Dette må leverandøren svare på.`;
   }
 
   showError() {

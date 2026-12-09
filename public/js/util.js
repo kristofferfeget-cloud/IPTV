@@ -20,6 +20,12 @@ export function debounce(fn, ms) {
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
 
+// På en https-side må leverandøradressen også være https, ellers blokkerer nettleseren den
+export function directUrl(u) {
+  if (typeof location === 'undefined' || location.protocol !== 'https:' || !u.startsWith('http://')) return u;
+  return 'https://' + u.slice(7).replace(/^([^/]+):80(?=\/|$)/, '$1');
+}
+
 export function b64url(s) {
   const bytes = new TextEncoder().encode(s);
   let bin = '';

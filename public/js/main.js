@@ -1,7 +1,7 @@
 // App-skallet: innlogging, lasting av spilleliste, navigasjon, spiller og hurtigtaster
 import { api, setUnauthorizedHandler } from './api.js';
 import { store } from './store.js';
-import { loadLibrary } from './source.js';
+import { loadLibrary, xtream } from './source.js';
 import { Epg } from './epg.js';
 import { Player } from './player.js';
 import { $, $$, esc, icon, brandMark, hm, debounce, logo, left, pct, dayLabel, matchParts, until, teamColor } from './util.js';
@@ -310,6 +310,13 @@ function refreshPlayerInfo() {
 
 function wirePlayer() {
   const p = app.player;
+  p.accountStatus = async () => {
+    const lib = app.lib;
+    if (lib?.kind !== 'xtream') return null;
+    const ui = (await xtream(lib.profile))?.user_info;
+    if (!ui || Number(ui.auth) !== 1) return null;
+    return { active: Number(ui.active_cons) || 0, max: Number(ui.max_connections) || 1 };
+  };
   p.addEventListener('zap', (e) => zap(e.detail));
   p.addEventListener('close', () => { p.stop(); app.playing = null; app.emit('playing', null); placePlayer(); });
   p.addEventListener('stopped', () => placePlayer());

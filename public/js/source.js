@@ -1,6 +1,7 @@
 // Laster en spilleliste (Xtream Codes eller M3U) til ett felles format
 import { api } from './api.js';
-import { norm } from './util.js';
+import { norm, directUrl } from './util.js';
+import { store } from './store.js';
 
 export function normalizeServer(raw) {
   let s = String(raw || '').trim();
@@ -23,6 +24,30 @@ export function xtreamFromM3U(url) {
     if (/\/get\.php$/i.test(u.pathname) && user && pass) return { server: `${u.protocol}//${u.host}`, username: user, password: pass };
   } catch { /* ikke en adresse */ }
   return null;
+}
+
+// Xtream-API hentes helst direkte av nettleseren, så leverandøren ser samme IP for
+// innlogging og strøm (som med en TV-app). Serveren brukes hvis det ikke går.
+let directApi = true;
+export async function xtream(p, action, params) {
+  if (directApi && store.settings.source !== 'server') {
+    try {
+      const u = new URL(`${directUrl(normalizeServer(p.server))}/player_api.php`);
+      u.searchParams.set('username', p.username);
+      u.searchParams.set('password', p.password);
+      if (action) u.searchParams.set('action', action);
+      for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, String(v));
+      const r = await fetch(u, { credentials: 'omit', cache: 'no-store' });
+      if (r.ok) {
+        const text = await r.text();
+        const t = text.trimStart();
+        if (t.startsWith('{') || t.startsWith('[')) return JSON.parse(text);
+      }
+    } catch {
+      directApi = false; // CORS eller blokkert: bruk serveren resten av økten
+    }
+  }
+  return api.xtream(p, action, params);
 }
 
 const STATUS = { Expired: 'utløpt', Banned: 'sperret', Disabled: 'deaktivert' };
@@ -92,7 +117,7 @@ export class Library {
     if (this.movies) return;
     if (this.kind !== 'xtream') return;
     const p = this.profile;
-    const [cats, list] = await Promise.all([api.xtream(p, 'get_vod_categories'), api.xtream(p, 'get_vod_streams')]);
+    const [cats, list] = await Promise.all([xtream(p, 'get_vod_categories'), xtream(p, 'get_vod_streams')]);
     const catMap = new Map((Array.isArray(cats) ? cats : []).map((c) => [String(c.category_id), String(c.category_name)]));
     const counts = new Map();
     this.movies = (Array.isArray(list) ? list : []).map((m) => {
@@ -112,7 +137,7 @@ export class Library {
     if (this.series) return;
     if (this.kind !== 'xtream') return;
     const p = this.profile;
-    const [cats, list] = await Promise.all([api.xtream(p, 'get_series_categories'), api.xtream(p, 'get_series')]);
+    const [cats, list] = await Promise.all([xtream(p, 'get_series_categories'), xtream(p, 'get_series')]);
     const catMap = new Map((Array.isArray(cats) ? cats : []).map((c) => [String(c.category_id), String(c.category_name)]));
     const counts = new Map();
     this.series = (Array.isArray(list) ? list : []).map((s) => {
@@ -132,7 +157,7 @@ export class Library {
   async movieInfo(m) {
     if (this.kind !== 'xtream' || m.info) return m.info || {};
     try {
-      const r = await api.xtream(this.profile, 'get_vod_info', { vod_id: m.streamId });
+      const r = await xtream(this.profile, 'get_vod_info', { vod_id: m.streamId });
       m.info = r?.info || {};
       if (r?.movie_data?.container_extension) m.ext = r.movie_data.container_extension;
     } catch { m.info = {}; }
@@ -142,7 +167,7 @@ export class Library {
   async seriesInfo(s) {
     if (s.episodes) return s;
     if (this.kind !== 'xtream') return s;
-    const r = await api.xtream(this.profile, 'get_series_info', { series_id: s.seriesId });
+    const r = await xtream(this.profile, 'get_series_info', { series_id: s.seriesId });
     const eps = r?.episodes || {};
     const seasons = Object.keys(eps).sort((a, b) => Number(a) - Number(b));
     s.info = r?.info || {};
@@ -185,12 +210,12 @@ function urlCandidates(url, live, settings) {
 // ---------- Xtream ----------
 async function loadXtream(p, step) {
   step('Logger inn');
-  const info = await api.xtream(p);
+  const info = await xtream(p);
   const ui = info?.user_info;
   if (!ui || Number(ui.auth) !== 1) throw new Error('Leverandøren godtok ikke brukernavnet eller passordet.');
   if (ui.status && ui.status !== 'Active') throw new Error(`Abonnementet er ${STATUS[ui.status] || ui.status.toLowerCase()}.`);
   step('Henter kanaler');
-  const [cats, streams] = await Promise.all([api.xtream(p, 'get_live_categories'), api.xtream(p, 'get_live_streams')]);
+  const [cats, streams] = await Promise.all([xtream(p, 'get_live_categories'), xtream(p, 'get_live_streams')]);
   const lib = new Library('xtream', p);
   lib.account = {
     status: ui.status,
