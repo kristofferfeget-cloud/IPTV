@@ -436,7 +436,10 @@ function watchForUpdates() {
     try { cfg = await api.config(); } catch { return; }
     if (!cfg.version || !mine || cfg.version === mine) return;
     clearInterval(updateTimer);
-    if (!app.player?.active) { await store.flush(); location.reload(); return; }
+    // last inn på nytt med en gang hvis det ikke faktisk spilles noe (tom spiller, feilskjerm eller pause)
+    const p = app.player;
+    const playing = p?.active && !p.video.paused && !p.el.classList.contains('is-error');
+    if (!playing) { await store.flush(); location.reload(); return; }
     const bar = document.createElement('div');
     bar.className = 'update-bar';
     bar.innerHTML = `<span>Sendetid er oppdatert.</span><button class="btn btn-primary">Last inn på nytt</button>`;

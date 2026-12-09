@@ -212,13 +212,13 @@ export class Player extends EventTarget {
     this.r.msg.textContent = this.idx === 0 ? 'Kobler til …' : `Prøver ${a.label.toLowerCase()} …`;
     this.r.tech.textContent = a.label;
     clearTimeout(this.watchdog);
-    this.watchdog = setTimeout(() => { if (token === this.token && !this.started) this.fail('Ingen bilde etter 20 sekunder'); }, 20_000);
+    this.watchdog = setTimeout(() => { if (token === this.token && !this.started) this.fail('Ingen bilde etter 20 sekunder', false, `watchdog rs${this.video.readyState}`); }, 20_000);
     try {
       if (a.engine === 'hls') this.startHls(a, token);
       else if (a.engine === 'mpegts') this.startTs(a, token);
       else this.startNative(a);
     } catch (err) {
-      this.fail(err.message);
+      this.fail(err.message, false, `start ${err.name}`);
     }
   }
 
@@ -236,7 +236,7 @@ export class Player extends EventTarget {
         const code = d.response?.code;
         if (code >= 400) return this.providerError(code);
         const media = d.type === Hls.ErrorTypes.MEDIA_ERROR;
-        this.fail(media ? 'Nettleseren kan ikke spille av formatet' : 'Strømmen svarer ikke', media);
+        this.fail(media ? 'Nettleseren kan ikke spille av formatet' : 'Strømmen svarer ikke', media, `hls ${d.details}`);
       });
       hls.on(Hls.Events.MANIFEST_PARSED, () => { if (token === this.token) this.tryPlay(); });
       hls.loadSource(a.src);
@@ -252,7 +252,8 @@ export class Player extends EventTarget {
     const p = (this.mp = m.createPlayer(
       { type: 'mpegts', isLive: a.live !== false, url: new URL(a.src, location.href).href },
       {
-        enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
+        // direkte: hent i selve siden, ikke i en worker, så nettstedstillatelsen for usikkert innhold gjelder
+        enableWorker: !a.direct, lazyLoad: false, autoCleanupSourceBuffer: true,
         liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 8, liveBufferLatencyMinRemain: 2,
       },
     ));
@@ -262,8 +263,8 @@ export class Player extends EventTarget {
         const code = info?.code;
         if (code >= 400) return this.providerError(code);
         if (this.started && this.retries < 3) return this.reconnect();
-        this.fail('Strømmen svarer ikke');
-      } else this.fail('Nettleseren kan ikke spille av lyd- eller bildeformatet', true);
+        this.fail('Strømmen svarer ikke', false, `ts ${detail} ${info?.code ?? ''} ${String(info?.msg || '').slice(0, 40)}`);
+      } else this.fail('Nettleseren kan ikke spille av lyd- eller bildeformatet', true, `ts ${type} ${detail}`);
     });
     p.on(m.Events.LOADING_COMPLETE, () => { if (token === this.token && a.live && this.started) this.reconnect(); });
     p.attachMediaElement(this.video);
@@ -360,7 +361,8 @@ export class Player extends EventTarget {
   }
 
   // codec-feil: et annet strømformat har samme lyd/bilde, så hopp rett til kompatibilitetsmodus
-  fail(reason, codec = false) {
+  fail(reason, codec = false, tech = '') {
+    if (this.attempt) api.diag({ kind: 'play', test: `fail-${this.attempt.direct ? 'direct' : 'server'}-${this.attempt.engine}${this.attempt.transcode ? '-tc' : ''}`, status: tech || (codec ? 'codec' : 'net') });
     if (codec && this.attempt?.direct) this.directReached = true;
     if (reason && !/kode \d{3}/.test(this.lastReason || '')) this.lastReason = reason;
     if (!this.item) return;
