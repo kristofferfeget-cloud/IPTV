@@ -60,8 +60,8 @@ export function mount(el, r, app) {
           ${app.config.transcode ? `
           <label class="set-row"><span><b>Kompatibilitetsmodus</b><small>Serveren gjør om lyden til et format alle nettlesere støtter. Hjelper når det er bilde uten lyd. Virker bare hvis leverandøren godtar strømmer via serveren.</small></span>
             <select data-set="compat">${opt('compat', 'fallback', 'Ved feil')}${opt('compat', 'always', 'Alltid')}${opt('compat', 'off', 'Av')}</select></label>` : ''}
-          <label class="set-row"><span><b>Hent strømmen</b><small>Direkte betyr at nettleseren henter videoen selv, med din egen internettforbindelse. Mange leverandører stopper strømmer fra servere, så dette er mest stabilt.</small></span>
-            <select data-set="source">${opt('source', 'auto', 'Direkte, ellers via server')}${opt('source', 'direct', 'Bare direkte')}${opt('source', 'server', 'Bare via server')}</select></label>
+          <label class="set-row"><span><b>Hent strømmen</b><small>Via server fungerer med de fleste leverandører. Direkte betyr at nettleseren henter videoen selv, men mange leverandører tillater ikke det.</small></span>
+            <select data-set="source">${opt('source', 'auto', 'Via server, ellers direkte')}${opt('source', 'server', 'Bare via server')}${opt('source', 'direct', 'Bare direkte')}</select></label>
         </section>
 
         <section class="set-sec">

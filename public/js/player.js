@@ -178,10 +178,12 @@ export class Player extends EventTarget {
     const direct = s.source !== 'server';
     const compat = this.canTranscode && viaServer && s.compat !== 'off' && cands.length;
     const tc = (c) => ({ ...c, engine: 'mpegts', live: true, transcode: true, label: 'Kompatibilitet via server', src: transcodeUrl(c.url) });
+    // Via serveren først: et mislykket direkteforsøk kan likevel bruke opp kontoens
+    // eneste tilkobling hos leverandøren, så direkte er bare reserve.
     if (compat && s.compat === 'always') out.push(tc(cands[0]));
-    if (direct) for (const c of cands) out.push({ ...c, src: directUrl(c.url), direct: true, label: `${c.label} direkte` });
     if (viaServer) for (const c of cands) out.push({ ...c, src: streamUrl(c.url), label: `${c.label} via server` });
     if (compat && s.compat !== 'always') out.push(tc(cands[0]));
+    if (direct) for (const c of cands) out.push({ ...c, src: directUrl(c.url), direct: true, label: `${c.label} direkte` });
     return out;
   }
 

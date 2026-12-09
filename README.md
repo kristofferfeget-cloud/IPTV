@@ -13,11 +13,13 @@ IPTV-spiller for nettleseren. Støtter **Xtream Codes** og **M3U-lenker**, med T
 
 ## Hvor videoen går
 
-Videoen hentes **direkte av nettleseren** fra leverandøren, med brukerens egen internettforbindelse. Mange leverandører stopper strømmer som kommer fra servere og datasentre, men godtar vanlige hjemmeforbindelser, akkurat som med en TV-app. På en https-side må strømmen også gå over https. Spilleren gjør derfor om `http://` til `https://`, og det fungerer når leverandøren ligger bak Cloudflare eller lignende og sender `Access-Control-Allow-Origin`.
+IPTV-leverandører tillater sjelden at nettleseren henter strømmen direkte (CORS), og de fleste bruker `http://`, som nettlesere blokkerer på en `https://`-side. Videoen går derfor **via serveren** som standard. Spilleren kan også prøve direkte fra nettleseren som reserve, eller bare direkte (Innstillinger → «Hent strømmen»).
 
-Går det ikke direkte, sendes strømmen via serveren. Under Innstillinger kan du velge «Bare direkte» eller «Bare via server».
+Mange abonnementer tillater bare én strøm om gangen. Et mislykket direkteforsøk kan likevel oppta den ene plassen hos leverandøren en kort stund, og derfor prøves serveren først.
 
-Serveren tar seg av alt annet: kanalliste og Xtream-API, TV-guiden (store XMLTV-filer parses med strømming, og en søkbar indeks holdes i minnet), brukere, logoer og kompatibilitetsmodus.
+Serveren tar seg også av kanalliste og Xtream-API, TV-guiden (store XMLTV-filer parses med strømming, og en søkbar indeks holdes i minnet), brukere, logoer og kompatibilitetsmodus. På Railway betyr video via serveren utgående trafikk: én HD-strøm er omtrent 2–4 GB i timen.
+
+Under Innstillinger finnes en tilkoblingstest. Den prøver kanallisten og en kanal på hver måte og logger bare statuskoder til serverloggen.
 
 ## Miljøvariabler
 
