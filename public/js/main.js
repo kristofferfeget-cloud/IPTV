@@ -1,6 +1,6 @@
 // App-skallet: innlogging, lasting av spilleliste, navigasjon, spiller og hurtigtaster
 import { api, setUnauthorizedHandler } from './api.js';
-import { store } from './store.js';
+import { store, sameProvider } from './store.js';
 import { loadLibrary, xtream } from './source.js';
 import { Epg } from './epg.js';
 import { Player } from './player.js';
@@ -249,14 +249,24 @@ export function placePlayer() {
 app.placePlayer = placePlayer;
 
 // ---------- avspilling ----------
+// «Linje 2» osv. for innlogginger hos samme leverandør (de har ofte samme navn)
+function lineName(p) {
+  const same = store.profiles.filter((x) => sameProvider(x, p));
+  return same.length > 1 ? `Linje ${same.indexOf(same.find((x) => x.id === p.id)) + 1}` : p.name;
+}
+app.lineName = lineName;
 app.playChannel = (ch, list, { navigate = true } = {}) => {
   if (!ch) return;
   const lib = app.lib;
   app.zap = { kind: 'live', list: list?.length ? list : (app.zap?.kind === 'live' && app.zap.list.includes(ch) ? app.zap.list : lib.channelsIn(ch.cat)) };
   const { now } = app.epg?.nowNext(ch) || {};
+  // andre innlogginger hos samme leverandør brukes hvis linjen er opptatt
+  const alternates = store.settings.autoLine === false ? [] : store.profiles
+    .filter((p) => p.id !== lib.profile.id && sameProvider(p, lib.profile))
+    .map((p) => ({ name: lineName(p), candidates: lib.liveCandidates(ch, store.settings, { ...p, name: lineName(p) }) }));
   app.player.play({
     kind: 'live', live: true, id: ch.id, title: ch.name, sub: now?.t || ch.catName,
-    logoHtml: logo(ch), candidates: lib.liveCandidates(ch, store.settings),
+    logoHtml: logo(ch), candidates: lib.liveCandidates(ch, store.settings), alternates,
   });
   app.player.setInfo({ now });
   app.playing = { kind: 'live', id: ch.id, ch };

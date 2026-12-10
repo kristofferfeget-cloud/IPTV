@@ -116,6 +116,7 @@ export class Player extends EventTarget {
     this.stopEngines();
     this.item = item;
     this.attempts = this.buildAttempts(item.candidates || []);
+    this.altIdx = 0;
     this.idx = -1;
     this.lastReason = '';
     this.lastHint = '';
@@ -321,6 +322,34 @@ export class Player extends EventTarget {
       return this.showError();
     }
     if (LIMIT_CODES.has(code)) {
+      // linjen er opptatt: prøv samme kanal på en annen innlogging hos samme leverandør
+      const alts = this.item.alternates || [];
+      if (this.altIdx < alts.length) {
+        const next = alts[this.altIdx++];
+        this.r.msg.textContent = `Linjen er opptatt, prøver ${next.name} …`;
+        this.stopEngines();
+        this.attempts = this.buildAttempts(next.candidates);
+        this.idx = -1;
+        this.limitTries = 0;
+        return this.next();
+      }
+      // alle linjene er prøvd: ett nytt forsøk (forrige tilkobling kan henge igjen), så tydelig beskjed
+      if (alts.length) {
+        this.limitTries++;
+        if (this.limitTries <= 1) {
+          const a = this.attempts[this.idx];
+          this.stopEngines();
+          this.attempt = a;
+          this.el.classList.add('is-loading');
+          this.r.msg.textContent = 'Alle linjene er opptatt. Prøver igjen om 3 sekunder …';
+          const token = this.token;
+          this.retryTimer = setTimeout(() => { if (token === this.token) this.start(a); }, 3000);
+          return;
+        }
+        this.lastReason = `Alle de ${alts.length + 1} linjene dine er i bruk akkurat nå (kode ${code})`;
+        this.lastHint = 'Stopp avspillingen på en annen skjerm, eller legg inn flere innlogginger under Innstillinger, og trykk Prøv igjen.';
+        return this.showError();
+      }
       // ofte teller leverandøren forrige tilkobling noen sekunder til: vent og prøv samme kilde igjen
       this.limitTries++;
       // finnes det et direkteforsøk å gå videre til, holder det med ett nytt forsøk via serveren
@@ -433,7 +462,7 @@ export class Player extends EventTarget {
     clearTimeout(this.waitTimer);
     this.el.classList.remove('is-loading', 'needs-tap', 'is-error');
     const h = this.video.videoHeight;
-    if (this.attempt) this.r.tech.textContent = `${this.attempt.label}${h ? `  ${h}p` : ''}`;
+    if (this.attempt) this.r.tech.textContent = `${this.attempt.label}${this.attempt.line ? `  ${this.attempt.line}` : ''}${h ? `  ${h}p` : ''}`;
     this.poke();
     this.dispatchEvent(new Event('playing'));
   }

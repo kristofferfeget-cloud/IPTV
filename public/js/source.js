@@ -96,9 +96,9 @@ export class Library {
   }
 
   // kandidater for avspilling, i rekkefølge; spilleren prøver neste ved feil
-  liveCandidates(ch, settings) {
+  liveCandidates(ch, settings, profile = this.profile) {
     if (this.kind === 'xtream') {
-      const p = this.profile;
+      const p = profile;
       const base = normalizeServer(p.server);
       const allowed = this.account?.formats?.length ? this.account.formats : ['ts', 'm3u8'];
       let order = settings.format === 'hls' ? ['m3u8', 'ts'] : ['ts', 'm3u8'];
@@ -109,6 +109,7 @@ export class Library {
         engine: f === 'm3u8' ? 'hls' : 'mpegts',
         live: true,
         label: f === 'm3u8' ? 'HLS' : 'MPEG-TS',
+        line: profile === this.profile ? '' : profile.name,
       }));
     }
     return urlCandidates(ch.url, true, settings);

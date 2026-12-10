@@ -28,18 +28,20 @@ export function mount(el, r, app) {
         <h1>Innstillinger</h1>
 
         <section class="set-sec">
-          <header><h2>Spillelister</h2><p>Lagres på kontoen til ${esc(app.user?.name || 'deg')}, så de er der på alle enheter.</p></header>
+          <header><h2>Spillelister</h2><p>Lagres på kontoen til ${esc(app.user?.name || 'deg')}, så de er der på alle enheter. Hver skjerm husker hvilken den bruker.</p></header>
           <ul class="plist">
             ${store.profiles.map((p) => `
               <li class="${p.id === active?.id ? 'active' : ''}">
                 <button class="plist-main" data-use="${esc(p.id)}" ${p.id === active?.id ? 'aria-current="true"' : ''}>
-                  <b>${esc(p.name)}</b><span>${p.kind === 'xtream' ? 'Xtream Codes' : 'M3U'}${p.id === active?.id ? '  <em>I bruk</em>' : ''}</span>
+                  <b>${esc(p.name)}</b><span>${p.kind === 'xtream' ? 'Xtream Codes' : 'M3U'}${p.id === active?.id ? '  <em>På denne skjermen</em>' : ''}</span>
                 </button>
                 <button class="icon-btn" data-edit="${esc(p.id)}" title="Endre" aria-label="Endre ${esc(p.name)}">${icon('settings')}</button>
                 <button class="icon-btn danger" data-del="${esc(p.id)}" title="Slett" aria-label="Slett ${esc(p.name)}">${icon('trash')}</button>
               </li>`).join('')}
           </ul>
           <button class="btn" id="addP">${icon('plus')}Legg til spilleliste</button>
+          <label class="set-row"><span><b>Bytt til ledig linje automatisk</b><small>Har du flere innlogginger hos samme leverandør, for eksempel én per skjerm, legg dem inn over. Er linjen opptatt, spiller kanalen på en ledig innlogging i stedet. Da kan dere se hver deres kanal på flere skjermer samtidig.</small></span>
+            <input type="checkbox" class="switch" data-set="autoLine" ${s().autoLine !== false ? 'checked' : ''}></label>
         </section>
 
         ${acc ? `
