@@ -55,6 +55,20 @@ export async function xtream(p, action, params) {
 const STATUS = { Expired: 'utløpt', Banned: 'sperret', Disabled: 'deaktivert' };
 const ext = (url) => (url.split('?')[0].match(/\.([a-z0-9]{2,5})$/i)?.[1] || '').toLowerCase();
 
+// ---------- voksent innhold (XXX) ----------
+// Skjules når innstillingen «Skjul voksent innhold» er på. Ser på kategorinavnet, leverandørens
+// is_adult-merke og noen tydelige ord i selve navnet.
+const ADULT_CAT = /(^|[^a-z0-9])(xxx|porno?|porn\w*|adults?|for\s+adults|voksen\w*|erotic\w*|erotik\w*|hentai|18\s*\+|\+\s*18)([^a-z0-9]|$)/i;
+const NOT_ADULT = /adult\s*swim|young\s*adults?/i;
+const ADULT_NAME = /(^|[^a-z0-9])(xxx|porn\w*|hentai|brazzers|dorcel|playboy\s*tv|hustler\s*tv|blue\s*hustler|penthouse\s*(tv|gold|passion|black)|redlight|private\s*tv|babestation|venus\s*tv)([^a-z0-9]|$)/i;
+let hideAdult = true;
+export const setHideAdult = (v) => { hideAdult = !!v; };
+export function isAdult(name, catName, flag) {
+  if (String(flag) === '1') return true;
+  if (catName && ADULT_CAT.test(catName) && !NOT_ADULT.test(catName)) return true;
+  return !!name && ADULT_NAME.test(name) && !NOT_ADULT.test(name);
+}
+
 export class Library {
   constructor(kind, profile) {
     this.kind = kind;
@@ -72,6 +86,7 @@ export class Library {
 
   setLive(cats, channels) {
     const catMap = new Map(cats.map((c) => [c.id, c]));
+    if (hideAdult) channels = channels.filter((ch) => !isAdult(ch.name, catMap.get(ch.cat)?.name, ch.adult));
     const counts = new Map();
     channels.forEach((ch, i) => {
       if (!catMap.has(ch.cat)) {
@@ -123,7 +138,7 @@ export class Library {
     const [cats, list] = await Promise.all([xtream(p, 'get_vod_categories'), xtream(p, 'get_vod_streams')]);
     const catMap = new Map((Array.isArray(cats) ? cats : []).map((c) => [String(c.category_id), String(c.category_name)]));
     const counts = new Map();
-    this.movies = (Array.isArray(list) ? list : []).map((m) => {
+    this.movies = (Array.isArray(list) ? list : []).filter((m) => !hideAdult || !isAdult(m.name, catMap.get(String(m.category_id)), m.is_adult)).map((m) => {
       const cat = catMap.has(String(m.category_id)) ? String(m.category_id) : '_';
       counts.set(cat, (counts.get(cat) || 0) + 1);
       return {
@@ -143,7 +158,7 @@ export class Library {
     const [cats, list] = await Promise.all([xtream(p, 'get_series_categories'), xtream(p, 'get_series')]);
     const catMap = new Map((Array.isArray(cats) ? cats : []).map((c) => [String(c.category_id), String(c.category_name)]));
     const counts = new Map();
-    this.series = (Array.isArray(list) ? list : []).map((s) => {
+    this.series = (Array.isArray(list) ? list : []).filter((s) => !hideAdult || !isAdult(s.name, catMap.get(String(s.category_id)), s.is_adult)).map((s) => {
       const cat = catMap.has(String(s.category_id)) ? String(s.category_id) : '_';
       counts.set(cat, (counts.get(cat) || 0) + 1);
       return {
@@ -231,7 +246,7 @@ async function loadXtream(p, step) {
   const catList = (Array.isArray(cats) ? cats : []).map((c) => ({ id: String(c.category_id), name: String(c.category_name || 'Uten navn') }));
   const chans = (Array.isArray(streams) ? streams : []).filter((s) => !s.stream_type || s.stream_type === 'live' || s.stream_type === 'created_live').map((s) => ({
     id: `x${s.stream_id}`, streamId: s.stream_id, num: Number(s.num) || 0, name: String(s.name || '').trim(),
-    logo: s.stream_icon, cat: String(s.category_id ?? '_'), epgId: s.epg_channel_id || '',
+    logo: s.stream_icon, cat: String(s.category_id ?? '_'), epgId: s.epg_channel_id || '', adult: s.is_adult,
   }));
   lib.setLive(catList, chans);
   const base = normalizeServer(p.server);
@@ -293,6 +308,7 @@ async function loadM3U(p, step) {
     const name = it.name || it.attrs['tvg-name'] || `Kanal ${i + 1}`;
     const logo = it.attrs['tvg-logo'] || '';
     const path = it.url.split('?')[0];
+    if (hideAdult && isAdult(name, group) && /\/(movie|series)\//i.test(path)) return;
     if (/\/movie\//i.test(path)) {
       movieCats.set(group, (movieCats.get(group) || 0) + 1);
       movies.push({ id: `m${i}`, name, poster: logo, cat: group, url: it.url, rating: 0, added: i, nameN: norm(name) });

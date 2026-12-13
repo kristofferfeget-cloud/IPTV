@@ -1,7 +1,7 @@
 // App-skallet: innlogging, lasting av spilleliste, navigasjon, spiller og hurtigtaster
 import { api, setUnauthorizedHandler } from './api.js';
 import { store, sameProvider } from './store.js';
-import { loadLibrary, xtream } from './source.js';
+import { loadLibrary, xtream, setHideAdult } from './source.js';
 import { Epg } from './epg.js';
 import { Player } from './player.js';
 import { $, $$, esc, icon, brandMark, hm, debounce, logo, left, pct, dayLabel, matchParts, until, teamColor, cleanTitle, LANG_NAMES } from './util.js';
@@ -99,6 +99,7 @@ async function connect(profile) {
     </div>`;
   let lib;
   try {
+    setHideAdult(store.settings.hideAdult !== false);
     lib = await loadLibrary(profile, (s) => { const el = $('#step'); if (el) el.textContent = `${s} …`; });
   } catch (err) {
     root.innerHTML = `

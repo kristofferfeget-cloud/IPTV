@@ -71,6 +71,10 @@ Brukerne i `ADMIN_USERS` får «Admin» i menyen. Der ser du for hver linje hvor
 
 På adminsiden kan du også legge en linje inn hos en bruker (så ingen må skrive inn brukernavn og passord på TV-en), og lage innloggingslenker. En lenke som `/inn/k7m2p9` logger rett inn på brukeren uten passord og åpner i TV-modus. Åpne den én gang på TV-en og legg siden til på Hjem-skjermen. Lenkene lagres i `DATA_DIR/links.json` og kan slettes når som helst.
 
+## Voksent innhold
+
+«Skjul voksent innhold» under Innstillinger er på som standard. Kanaler, filmer og serier i kategorier med ord som XXX, porn, adult, 18+ eller voksen skjules, i tillegg til titler leverandøren har merket som voksne og noen kjente pornokanaler. Valget gjelder per bruker, på alle skjermer.
+
 ## Tekst og favoritter
 
 - **Tekst:** tekst-knappen i spilleren (eller T) viser innebygde spor, «Finn tekst på nett» og «Bruk fil fra PC-en» (.srt/.vtt). Søket bruker TMDB-ID-en fra leverandøren når den finnes, og ellers tittel og år, eller sesong og episode. Teksten kan forskyves i halvsekunder. Valget huskes per film og episode, og nedlastede tekster lagres i `DATA_DIR/subs`, så de bare hentes én gang. Under Innstillinger velger du språk, størrelse og om tekst skal hentes automatisk.

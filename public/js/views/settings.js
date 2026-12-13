@@ -58,6 +58,12 @@ export function mount(el, r, app) {
         </section>` : ''}
 
         <section class="set-sec">
+          <header><h2>Innhold</h2></header>
+          <label class="set-row"><span><b>Skjul voksent innhold</b><small>Skjuler XXX- og pornokategorier, -kanaler, -filmer og -serier overalt i appen. Gjelder brukeren din på alle skjermer.</small></span>
+            <input type="checkbox" class="switch" data-set="hideAdult" ${s().hideAdult !== false ? 'checked' : ''}></label>
+        </section>
+
+        <section class="set-sec">
           <header><h2>Avspilling</h2></header>
           <label class="set-row"><span><b>Strømformat</b><small>Hvis en kanal hakker eller ikke starter, prøv det andre formatet.</small></span>
             <select data-set="format">${opt('format', 'auto', 'Automatisk')}${opt('format', 'ts', 'MPEG-TS først')}${opt('format', 'hls', 'HLS først')}</select></label>
@@ -158,6 +164,12 @@ export function mount(el, r, app) {
     if (k === 'epgOffset') v = Number(v);
     store.set(k, v);
     if (k === 'epgOffset') { app.toast('Tidsforskyvningen er lagret. Guiden lastes på nytt.'); app.startActive(); return; }
+    if (k === 'hideAdult') {
+      store.flush();
+      app.toast(v ? 'Voksent innhold er skjult' : 'Voksent innhold vises');
+      app.startActive();
+      return;
+    }
     app.toast('Lagret');
   });
 
