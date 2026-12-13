@@ -8,7 +8,7 @@ Selve spilleren ligger fortsatt på nettsiden. Når nettsiden oppdateres, får T
 
 Vil du prøve før du installerer noe, åpner du nettleseren («Internet») på TV-en og går til
 
-    https://sendetid-production.up.railway.app
+    https://kjtv.up.railway.app
 
 Siden kjenner igjen TV-en og går over i TV-modus. I nettleseren tar TV-en selv noen av tastene (Tilbake, fargetastene og medietastene). Det fungerer derfor best som egen app.
 
