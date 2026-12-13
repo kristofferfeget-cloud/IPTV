@@ -11,12 +11,15 @@ export function renderLogin(root, app, done) {
   const slugOf = (n) => n.toLowerCase().trim().replace(/\s+/g, '-');
   const slug = slugOf(decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, '')));
   let chosen = names.find((n) => slugOf(n) === slug) || null;
+  const badLink = new URLSearchParams(location.search).get('lenke') === 'ugyldig';
+  if (badLink) history.replaceState(null, '', location.pathname + location.hash);
 
   const draw = () => {
     root.innerHTML = `
       <div class="gate">
         <div class="gate-card">
           <div class="gate-brand">${brandMark()}<span>KJ TV</span></div>
+          ${badLink ? '<p class="gate-note">Innloggingslenken virker ikke lenger. Logg inn med passord, eller be om en ny lenke.</p>' : ''}
           ${chosen ? `
             <form class="gate-form" id="loginForm" autocomplete="on">
               <div class="gate-who"><span class="who-av big">${esc(chosen.charAt(0))}</span><h1>Hei, ${esc(chosen)}</h1></div>

@@ -737,12 +737,17 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
   .modal { padding: 22px 18px; }
 }
 
+.gate-note { background: var(--raised); border-radius: var(--r-md); padding: 10px 14px; color: var(--text); font-size: 14px; }
+
 /* ---------- admin ---------- */
 .admin { padding: 8px 28px 60px; display: grid; gap: 34px; align-content: start; max-width: 1320px; }
 .adm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .adm-head h1 { font-size: 28px; font-weight: 760; font-stretch: 112%; }
 .adm-head p { color: var(--muted); margin-top: 4px; }
+.adm-part { display: grid; gap: 34px; }
+.adm-part:empty { display: none; }
 .adm-sec { display: grid; gap: 14px; }
+.adm-sec[hidden] { display: none; }
 .adm-sec h2 { font-size: 18px; font-weight: 700; display: flex; align-items: baseline; gap: 10px; }
 .adm-sec h2 .count { color: var(--muted); font-weight: 560; font-size: 15px; }
 .adm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -795,6 +800,20 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
 .ev-text small { color: var(--faint); margin-left: 6px; }
 .ev-error .ev-text, .ev-warn .ev-text { color: #FF8A80; }
 .ev-ok .ev-text { color: var(--muted); }
+.adm-help { color: var(--muted); font-size: 14px; max-width: 70ch; }
+.link-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.link-form select, .link-form input[type="text"] { height: 42px; padding: 0 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; }
+.link-form input[type="text"] { flex: 1 1 220px; min-width: 0; }
+.link-form .chk { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.link-list { display: grid; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.link-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); }
+.link-row:first-child { border-top: 0; }
+.link-row b { display: block; font-weight: 640; }
+.link-row small { color: var(--muted); font-size: 13px; }
+.link-url { font-size: 15px; font-variant-numeric: tabular-nums; word-break: break-all; user-select: all; }
+.link-url .code { color: var(--amber); font-weight: 680; letter-spacing: .04em; }
+.link-acts { display: flex; gap: 8px; }
+@media (max-width: 760px) { .link-row { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
   .admin { padding: 8px 16px 60px; }
   .adm-head { flex-direction: column; align-items: flex-start; }

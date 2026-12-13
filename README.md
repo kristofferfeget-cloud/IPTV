@@ -69,6 +69,8 @@ Mappen `tizen/` er en liten Samsung-app som åpner siden i fullskjerm med full t
 
 Brukerne i `ADMIN_USERS` får «Admin» i menyen. Der ser du for hver linje hvor mange tilkoblinger leverandøren melder i bruk, hvem i KJ TV som bruker den akkurat nå (bruker, enhet, kanal, om det går via server eller direkte), hvem som har den lagret, og siste feil og hendelser fra spillerne. Tilkoblinger leverandøren teller, men som ingen KJ TV-skjerm melder om, vises som «ikke en KJ TV-skjerm» (typisk en annen app).
 
+På adminsiden kan du også legge en linje inn hos en bruker (så ingen må skrive inn brukernavn og passord på TV-en), og lage innloggingslenker. En lenke som `/inn/k7m2p9` logger rett inn på brukeren uten passord og åpner i TV-modus. Åpne den én gang på TV-en og legg siden til på Hjem-skjermen. Lenkene lagres i `DATA_DIR/links.json` og kan slettes når som helst.
+
 ## Tekst og favoritter
 
 - **Tekst:** tekst-knappen i spilleren (eller T) viser innebygde spor, «Finn tekst på nett» og «Bruk fil fra PC-en» (.srt/.vtt). Søket bruker TMDB-ID-en fra leverandøren når den finnes, og ellers tittel og år, eller sesong og episode. Teksten kan forskyves i halvsekunder. Valget huskes per film og episode, og nedlastede tekster lagres i `DATA_DIR/subs`, så de bare hentes én gang. Under Innstillinger velger du språk, størrelse og om tekst skal hentes automatisk.

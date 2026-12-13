@@ -14,6 +14,7 @@ import * as epg from './lib/epg.js';
 import { createUsers, userKey } from './lib/users.js';
 import * as subs from './lib/subs.js';
 import * as admin from './lib/admin.js';
+import { createLinks } from './lib/links.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -28,6 +29,7 @@ const users = createUsers({ dataDir: DATA_DIR, usersEnv, secret: process.env.SES
 const ADMIN_KEYS = new Set(String(process.env.ADMIN_USERS || '').split(',').map((n) => userKey(n.trim())).filter(Boolean));
 const ADMIN_LINES = admin.parseLines(process.env.ADMIN_LINES);
 const isAdmin = (key) => !!key && ADMIN_KEYS.has(key);
+const links = createLinks(DATA_DIR);
 const nameOf = (key) => users.get(key)?.name || key;
 epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 subs.setSubsDir(path.join(DATA_DIR, 'subs'));
@@ -142,6 +144,43 @@ const routes = {
     const body = await readJson(req, 10_000);
     admin.report(req.user, nameOf(req.user), body || {}, req.headers['user-agent'] || '', clientIp(req));
     send(req, res, 200, { ok: true });
+  },
+  'GET /api/admin/links': async (req, res) => {
+    if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');
+    send(req, res, 200, {
+      links: links.list().filter((l) => users.get(l.user)).map((l) => ({ ...l, userName: nameOf(l.user) })),
+      lines: ADMIN_LINES.map((l) => ({ label: l.label, username: l.username })),
+    });
+  },
+  // legg en av linjene i ADMIN_LINES inn som spilleliste hos en bruker (slipper å skrive den inn på TV-en)
+  'POST /api/admin/assign': async (req, res) => {
+    if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');
+    const { line, user } = await readJson(req, 5_000);
+    const l = ADMIN_LINES.find((x) => x.username === line);
+    const key = userKey(user);
+    if (!l) throw new HttpError(400, 'Ukjent linje');
+    if (!users.get(key)) throw new HttpError(400, 'Ukjent bruker');
+    const server = (/^https?:\/\//i.test(l.server) ? l.server : `http://${l.server}`).replace(/\/+$/, '');
+    const data = users.getData(key) || {};
+    data.profiles = Array.isArray(data.profiles) ? data.profiles : [];
+    const host = (s) => { try { return new URL(s).host.toLowerCase(); } catch { return ''; } };
+    if (data.profiles.some((p) => p.kind === 'xtream' && p.username === l.username && host(p.server) === host(server))) {
+      throw new HttpError(409, `${nameOf(key)} har allerede ${l.label}`);
+    }
+    const id = crypto.randomUUID();
+    data.profiles.push({ id, createdAt: Date.now(), name: l.label, kind: 'xtream', server, username: l.username, password: l.password });
+    if (!data.activeId || !data.profiles.some((p) => p.id === data.activeId)) data.activeId = id;
+    users.setData(key, data);
+    admin.logEvent({ user: nameOf(req.user), level: 'info', text: `La ${l.label} inn hos ${nameOf(key)}` });
+    send(req, res, 200, { ok: true });
+  },
+  'POST /api/admin/links': async (req, res) => {
+    if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');
+    const { user, label, tv, remove } = await readJson(req, 5_000);
+    if (remove) { links.remove(String(remove)); return send(req, res, 200, { ok: true }); }
+    const key = userKey(user);
+    if (!users.get(key)) throw new HttpError(400, 'Ukjent bruker');
+    send(req, res, 200, { code: links.create(key, label, tv) });
   },
   'GET /api/admin/status': async (req, res) => {
     if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');
@@ -291,6 +330,20 @@ const server = http.createServer(async (req, res) => {
   const { pathname } = url;
   try {
     req.user = currentUser(req);
+    // innloggingslenke: logger inn på brukeren og går til forsiden
+    if (pathname.startsWith('/inn/')) {
+      const ip = clientIp(req);
+      const l = tooManyFailures(ip) ? null : links.use(pathname.slice(5));
+      if (!l || !users.get(l.user)) {
+        failures.set(ip, [...(failures.get(ip) || []), Date.now()]);
+        res.writeHead(302, { Location: '/?lenke=ugyldig', 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      console.log(`[lenke] ${nameOf(l.user)} logget inn med lenken «${l.label || 'uten navn'}»`);
+      admin.logEvent({ user: nameOf(l.user), level: 'info', text: `Logget inn med lenken «${l.label || 'uten navn'}»`, device: admin.deviceName(req.headers['user-agent'] || '') });
+      res.writeHead(302, { Location: l.tv ? '/?tv=1' : '/', 'Set-Cookie': cookie(req, users.token(l.user), 31536000), 'Cache-Control': 'no-store' });
+      return res.end();
+    }
     if (pathname.startsWith('/img/')) {
       if (!req.user) throw new HttpError(401, 'Logg inn først');
       return await proxyStream(req, res, unb64url(pathname.slice(5)), { cache: 'public, max-age=86400' });

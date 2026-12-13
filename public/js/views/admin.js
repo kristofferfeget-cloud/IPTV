@@ -29,7 +29,7 @@ function eventText(e) {
 
 export function mount(el, r, app) {
   if (!app.config.admin) { app.go('#/home'); return {}; }
-  let data = null, err = '', onlyErrors = false, lastHtml = '';
+  let data = null, err = '', onlyErrors = false;
 
   const lineCard = (l, now) => {
     const p = l.provider || {};
@@ -76,52 +76,133 @@ export function mount(el, r, app) {
       </tr>`;
   };
 
+  // siden er delt i biter, så skjemaet for lenker ikke tegnes på nytt hvert 10. sekund
+  el.innerHTML = `
+    <div class="admin">
+      <header class="adm-head">
+        <div>
+          <h1>Admin</h1>
+          <p>Linjene hos leverandøren og hva som spilles akkurat nå. Siden oppdateres hvert 10. sekund.</p>
+        </div>
+        <button class="btn" data-refresh>${icon('refresh')}<span>Oppdater</span></button>
+      </header>
+      <div class="adm-part" id="admLive"></div>
+      <section class="adm-sec" id="admAssign" hidden>
+        <h2>Gi en linje til en bruker</h2>
+        <p class="adm-help">Legger linjen inn som spilleliste hos brukeren, så ingen trenger å skrive inn brukernavn og passord på TV-en.</p>
+        <form class="link-form" id="assignForm">
+          <select name="line" aria-label="Linje"></select>
+          <select name="user" aria-label="Bruker">${(app.config.users || []).map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+          <button class="btn btn-primary" type="submit">${icon('plus')}<span>Legg til</span></button>
+        </form>
+      </section>
+      <section class="adm-sec" id="admLinks">
+        <h2>Innloggingslenker</h2>
+        <p class="adm-help">En lenke logger rett inn på en bruker, uten passord. Åpne den én gang på TV-en og legg siden til på Hjem-skjermen. Da starter KJ TV innlogget med ett trykk. Slett lenken hvis den kommer på avveie.</p>
+        <form class="link-form" id="linkForm">
+          <select name="user" aria-label="Bruker">${(app.config.users || []).map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+          <input type="text" name="label" placeholder="Hvor brukes den? For eksempel LG-TV hjemme" maxlength="60" aria-label="Navn på lenken">
+          <label class="chk"><input type="checkbox" name="tv" checked> Åpne i TV-modus</label>
+          <button class="btn btn-primary" type="submit">${icon('plus')}<span>Lag lenke</span></button>
+        </form>
+        <div id="linkList"></div>
+      </section>
+      <div class="adm-part" id="admEvents"></div>
+    </div>`;
+  const parts = { live: '', events: '', links: '' };
+  const put = (id, key, html) => { if (parts[key] === html) return; parts[key] = html; const box = el.querySelector(id); if (box) box.innerHTML = html; };
+
   const draw = () => {
     const now = data?.now || Date.now();
     const evs = (data?.events || []).filter((e) => !onlyErrors || e.level === 'error' || e.level === 'warn');
-    const html = `
-      <div class="admin">
-        <header class="adm-head">
-          <div>
-            <h1>Admin</h1>
-            <p>Linjene hos leverandøren og hva som spilles akkurat nå. Siden oppdateres hvert 10. sekund.</p>
+    put('#admLive', 'live', `
+      ${err ? `<p class="adm-err">${esc(err)}</p>` : ''}
+      ${!data ? '<p class="adm-wait">Henter status …</p>' : `
+        <section class="adm-sec">
+          <h2>Linjer</h2>
+          ${data.lines.length ? `<div class="lines">${data.lines.map((l) => lineCard(l, now)).join('')}</div>` : '<p class="adm-empty">Ingen linjer. Legg dem inn i ADMIN_LINES på Railway.</p>'}
+        </section>
+        <section class="adm-sec">
+          <h2>Skjermer som spiller <span class="count">${data.sessions.length}</span></h2>
+          ${data.sessions.length ? `
+            <div class="adm-table"><table>
+              <thead><tr><th>Hvem</th><th>Enhet</th><th>Ser på</th><th>Linje</th><th>Avspilling</th><th>Status</th><th>Startet</th></tr></thead>
+              <tbody>${data.sessions.map((s) => sessionRow(s, data.lines, now)).join('')}</tbody>
+            </table></div>` : '<p class="adm-empty">Ingen skjermer spiller noe akkurat nå.</p>'}
+        </section>`}`);
+    put('#admEvents', 'events', !data ? '' : `
+      <section class="adm-sec">
+        <div class="adm-sec-head">
+          <h2>Siste hendelser</h2>
+          <div class="seg">
+            <button class="${onlyErrors ? '' : 'on'}" data-filter="all">Alle</button>
+            <button class="${onlyErrors ? 'on' : ''}" data-filter="err">Bare feil</button>
           </div>
-          <button class="btn" data-refresh>${icon('refresh')}<span>Oppdater</span></button>
-        </header>
-        ${err ? `<p class="adm-err">${esc(err)}</p>` : ''}
-        ${!data ? '<p class="adm-wait">Henter status …</p>' : `
-          <section class="adm-sec">
-            <h2>Linjer</h2>
-            ${data.lines.length ? `<div class="lines">${data.lines.map((l) => lineCard(l, now)).join('')}</div>` : '<p class="adm-empty">Ingen linjer. Legg dem inn i ADMIN_LINES på Railway.</p>'}
-          </section>
-          <section class="adm-sec">
-            <h2>Skjermer som spiller <span class="count">${data.sessions.length}</span></h2>
-            ${data.sessions.length ? `
-              <div class="adm-table"><table>
-                <thead><tr><th>Hvem</th><th>Enhet</th><th>Ser på</th><th>Linje</th><th>Avspilling</th><th>Status</th><th>Startet</th></tr></thead>
-                <tbody>${data.sessions.map((s) => sessionRow(s, data.lines, now)).join('')}</tbody>
-              </table></div>` : '<p class="adm-empty">Ingen skjermer spiller noe akkurat nå.</p>'}
-          </section>
-          <section class="adm-sec">
-            <div class="adm-sec-head">
-              <h2>Siste hendelser</h2>
-              <div class="seg">
-                <button class="${onlyErrors ? '' : 'on'}" data-filter="all">Alle</button>
-                <button class="${onlyErrors ? 'on' : ''}" data-filter="err">Bare feil</button>
-              </div>
-            </div>
-            ${evs.length ? `<ol class="events">${evs.map((e) => `
-              <li class="ev ev-${esc(e.level || 'info')}">
-                <time>${esc(hms(e.t))}</time>
-                <span class="ev-who">${esc(e.user || '')}</span>
-                <span class="ev-text">${esc(eventText(e))}${e.device ? ` <small>${esc(e.device)}</small>` : ''}</span>
-              </li>`).join('')}</ol>` : `<p class="adm-empty">${onlyErrors ? 'Ingen feil siden serveren startet.' : 'Ingenting ennå. Hendelser vises her når noen starter en kanal.'}</p>`}
-          </section>`}
-      </div>`;
-    if (html === lastHtml) return;
-    lastHtml = html;
-    el.innerHTML = html;
+        </div>
+        ${evs.length ? `<ol class="events">${evs.map((e) => `
+          <li class="ev ev-${esc(e.level || 'info')}">
+            <time>${esc(hms(e.t))}</time>
+            <span class="ev-who">${esc(e.user || '')}</span>
+            <span class="ev-text">${esc(eventText(e))}${e.device ? ` <small>${esc(e.device)}</small>` : ''}</span>
+          </li>`).join('')}</ol>` : `<p class="adm-empty">${onlyErrors ? 'Ingen feil siden serveren startet.' : 'Ingenting ennå. Hendelser vises her når noen starter en kanal.'}</p>`}
+      </section>`);
   };
+
+  // ---------- innloggingslenker ----------
+  let linkData = null;
+  const linkUrl = (code) => `${location.origin}/inn/${code}`;
+  const drawLinks = () => {
+    const list = linkData || [];
+    put('#linkList', 'links', !linkData ? '' : list.length ? `<div class="link-list">${list.map((l) => `
+      <div class="link-row">
+        <div><b>${esc(l.userName)}</b><small>${esc(l.label || 'Uten navn')}${l.tv ? ', TV-modus' : ''}</small></div>
+        <div>
+          <div class="link-url">${esc(location.origin.replace(/^https?:\/\//, ''))}/inn/<span class="code">${esc(l.code)}</span></div>
+          <small>Laget ${esc(dateNb(l.created).replace(/ \d{4}$/, ''))}. ${l.uses ? `Brukt ${l.uses} ${l.uses === 1 ? 'gang' : 'ganger'}, sist ${esc(dateNb(l.used).replace(/ \d{4}$/, ''))} kl. ${esc(hm(l.used))}.` : 'Ikke brukt ennå.'}</small>
+        </div>
+        <div class="link-acts">
+          <button class="btn" data-copy="${esc(l.code)}">Kopier</button>
+          <button class="btn" data-remove="${esc(l.code)}" data-name="${esc(l.label || l.userName)}">${icon('trash')}<span>Slett</span></button>
+        </div>
+      </div>`).join('')}</div>` : '<p class="adm-empty">Ingen lenker ennå.</p>');
+  };
+  const loadLinks = async () => {
+    try {
+      const r = await api.adminLinks();
+      linkData = r.links;
+      const sel = el.querySelector('#assignForm [name="line"]');
+      if (sel && !sel.options.length && r.lines?.length) {
+        sel.innerHTML = r.lines.map((l) => `<option value="${esc(l.username)}">${esc(l.label)} (${esc(l.username)})</option>`).join('');
+        el.querySelector('#admAssign').hidden = false;
+      }
+    } catch (e) { app.toast(e.message, 'error'); }
+    drawLinks();
+  };
+  el.querySelector('#assignForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const btn = f.querySelector('[type="submit"]');
+    btn.disabled = true;
+    try {
+      await api.adminAssign(f.line.value, f.user.value);
+      app.toast(`${f.line.selectedOptions[0].textContent.replace(/ \(.*$/, '')} er lagt inn hos ${f.user.value}`);
+      load();
+    } catch (err2) { app.toast(err2.message, 'error'); }
+    btn.disabled = false;
+  });
+  el.querySelector('#linkForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const btn = f.querySelector('[type="submit"]');
+    btn.disabled = true;
+    try {
+      const { code } = await api.adminLinkCreate(f.user.value, f.label.value.trim(), f.tv.checked);
+      f.label.value = '';
+      await loadLinks();
+      app.toast(`Lenken er klar: ${linkUrl(code)}`);
+    } catch (err2) { app.toast(err2.message, 'error'); }
+    btn.disabled = false;
+  });
 
   let busy = false;
   const load = async () => {
@@ -132,14 +213,27 @@ export function mount(el, r, app) {
     draw();
   };
 
-  el.addEventListener('click', (e) => {
-    if (e.target.closest('[data-refresh]')) { load(); return; }
+  el.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-refresh]')) { load(); loadLinks(); return; }
     const f = e.target.closest('[data-filter]');
-    if (f) { onlyErrors = f.dataset.filter === 'err'; draw(); }
+    if (f) { onlyErrors = f.dataset.filter === 'err'; draw(); return; }
+    const c = e.target.closest('[data-copy]');
+    if (c) {
+      const url = linkUrl(c.dataset.copy);
+      try { await navigator.clipboard.writeText(url); app.toast('Lenken er kopiert'); } catch { app.toast(url); }
+      return;
+    }
+    const r = e.target.closest('[data-remove]');
+    if (r) {
+      if (!confirm(`Slette lenken «${r.dataset.name}»? Den slutter å virke med en gang.`)) return;
+      try { await api.adminLinkRemove(r.dataset.remove); app.toast('Lenken er slettet'); } catch (err2) { app.toast(err2.message, 'error'); }
+      loadLinks();
+    }
   });
 
   draw();
   load();
+  loadLinks();
   const timer = setInterval(() => { if (!document.hidden) load(); }, 10_000);
   return { cleanup: () => clearInterval(timer) };
 }
