@@ -9,6 +9,7 @@ export function mount(el, r, app) {
   const lib = app.lib;
   const s = () => store.settings;
 
+  let subsStatusText = 'Sjekker OpenSubtitles …';
   const opt = (key, value, label) => `<option value="${value}" ${String(s()[key]) === String(value) ? 'selected' : ''}>${label}</option>`;
 
   const epgState = () => {
@@ -71,6 +72,7 @@ export function mount(el, r, app) {
 
         <section class="set-sec">
           <header><h2>Tekst</h2><p>${app.config.subtitles ? 'Tekst til filmer og serier hentes fra OpenSubtitles.com. Hver tekst lagres på serveren, så samme episode bare lastes ned én gang.' : 'Søk etter tekst på nett er ikke slått på ennå (serveren mangler en OpenSubtitles-nøkkel). Egne .srt-filer kan du bruke uansett, via tekst-knappen i spilleren.'}</p></header>
+          ${app.config.subtitles ? `<p class="set-help" id="subsStatus">${esc(subsStatusText)}</p>` : ''}
           <div class="set-row"><span><b>Språk</b><small>Trykk i den rekkefølgen du foretrekker dem. Det første språket brukes når tekst hentes automatisk.</small></span>
             <div class="lang-picks">${['no', 'en', 'sv', 'da', 'fi', 'de', 'fr', 'es'].map((l) => { const i = (s().subLangs || []).indexOf(l); return `<button class="chip ${i >= 0 ? 'on' : ''}" data-lang="${l}" aria-pressed="${i >= 0}">${i >= 0 ? `<em>${i + 1}</em>` : ''}${LANG_NAMES[l]}</button>`; }).join('')}</div></div>
           <label class="set-row"><span><b>Slå på tekst automatisk</b><small>Henter tekst på det første språket du har valgt når en film eller episode starter. Hver ny tekst bruker én nedlasting av dagskvoten hos OpenSubtitles.</small></span>
@@ -287,6 +289,17 @@ export function mount(el, r, app) {
   });
 
   draw();
+  const setSubsStatus = (t) => { subsStatusText = t; const d = $('#subsStatus', el); if (d) d.textContent = t; };
+  const showSubsStatus = () => {
+    if (!app.config.subtitles) return;
+    api.subsStatus().then((st) => {
+      if (st.keyOk === false) { setSubsStatus(`OpenSubtitles svarer med feil: ${st.error}`); return; }
+      const acct = st.loggedIn ? `Innlogget hos OpenSubtitles${st.vip ? ' som VIP' : ''}` : 'Bruker den anonyme kvoten hos OpenSubtitles (ikke innlogget)';
+      const left = st.remaining != null ? `, ${st.remaining} nedlastinger igjen i dag` : '';
+      setSubsStatus(`${acct}${left}. Nye tekster hentet i dag: ${st.today} av maks ${st.limit}.`);
+    }).catch(() => {});
+  };
+  showSubsStatus();
   // hent fersk status fra leverandøren
   if (lib.kind === 'xtream') app.player?.accountStatus?.().then((st) => { const d = $('#accActive', el); if (st && d) d.textContent = `${st.active} av ${st.max}`; }).catch(() => {});
   const off = app.on('epg-status', () => { const d = $('#epgState', el); if (d) d.innerHTML = epgState(); });

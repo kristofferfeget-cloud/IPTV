@@ -171,6 +171,7 @@ const routes = {
   },
 
   // undertekster
+  'GET /api/subs/status': async (req, res) => send(req, res, 200, await subs.status()),
   'POST /api/subs/search': async (req, res) => {
     const q = await readJson(req, 10_000);
     send(req, res, 200, await subs.search(q));
@@ -289,5 +290,6 @@ server.listen(PORT, () => {
   console.log(`Sendetid kjører på http://localhost:${PORT}`);
   console.log(`  brukere: ${users.multi ? users.names().join(', ') : 'av (sett USERS før du legger den ut på nett)'}`);
   console.log(`  lagring: ${DATA_DIR}`);
+  subs.selfCheck().catch((e) => console.log('  tekst (OpenSubtitles): sjekk feilet –', e.message));
   console.log(`  kompatibilitetsmodus (ffmpeg): ${hasFfmpeg ? 'tilgjengelig' : 'ikke installert'}`);
 });

@@ -40,6 +40,7 @@ export const api = {
   xtream: (p, action, params) => req('POST', '/api/xtream', { server: p.server, username: p.username, password: p.password, action, params }),
   m3u: (url) => req('POST', '/api/m3u', { url }),
   diag: (payload) => req('POST', '/api/diag/log', payload).catch(() => {}),
+  subsStatus: () => req('GET', '/api/subs/status'),
   subsSearch: (q) => req('POST', '/api/subs/search', q),
   subsDownload: (fileId) => req('POST', '/api/subs/download', { fileId }),
   epgLoad: (url, force = false) => req('POST', '/api/epg/load', { url, force }),

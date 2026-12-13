@@ -344,8 +344,17 @@ async function autoSubs(pl) {
       return;
     }
     if (!store.settings.subAuto) return;
+    // vent til det faktisk er sett på i 5 sekunder, så det ikke brukes nedlastinger når man blar
+    const watched = await new Promise((resolve) => {
+      const v = p.video;
+      const check = () => { if (app.playing?.id !== id) return resolve(false); if (v.currentTime >= 5 && !v.paused) return resolve(true); setTimeout(check, 1000); };
+      setTimeout(check, 1000);
+    });
+    if (!watched || p.subs) return;
     const list = await searchSubs(pl);
-    const pick = list.find((r) => !r.machine) || list[0];
+    // en tekst som allerede er lagret på serveren koster ingenting
+    const top = list[0]?.lang;
+    const pick = list.find((r) => r.cached && r.lang === top) || list.find((r) => !r.machine) || list[0];
     if (!pick || app.playing?.id !== id) return;
     const text = await api.subsDownload(pick.fileId);
     if (app.playing?.id !== id) return;
