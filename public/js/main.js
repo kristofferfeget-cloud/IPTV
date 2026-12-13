@@ -14,6 +14,7 @@ import * as watch from './views/watch.js';
 import * as settings from './views/settings.js';
 import * as favorites from './views/favorites.js';
 import { renderLogin, renderProfiles } from './views/profiles.js';
+import { isTvDevice, initTv, tvAfterRoute, tvOnPlaying, tvOnStopped, tvOnFailed } from './tv.js';
 
 const root = $('#app');
 
@@ -39,6 +40,10 @@ window.sendetid = app;
 setUnauthorizedHandler(() => { if (app.user) location.reload(); });
 
 // ---------- oppstart ----------
+const TV = isTvDevice();
+app.tv = TV;
+if (TV) initTv(app);
+
 async function boot() {
   try {
     app.config = await api.config();
@@ -224,6 +229,7 @@ function route() {
     current = { name: view, ...res };
   }
   $$('.rail .nav').forEach((a) => a.classList.toggle('active', a.dataset.nav.split(' ').includes(view)));
+  if (TV) tvAfterRoute();
   const q = $('#q');
   if (q && document.activeElement !== q) q.value = view === 'search' ? (r.q.get('q') || '') : '';
   placePlayer();
@@ -418,7 +424,12 @@ function wirePlayer() {
   };
   p.addEventListener('zap', (e) => zap(e.detail));
   p.addEventListener('close', () => { p.stop(); app.playing = null; app.emit('playing', null); placePlayer(); });
-  p.addEventListener('stopped', () => placePlayer());
+  p.addEventListener('stopped', () => { placePlayer(); if (TV) tvOnStopped(); });
+  if (TV) {
+    app.on('playing', (pl) => { if (pl) tvOnPlaying(); else tvOnStopped(); });
+    p.tvToggle = () => app.tvFull(!p.el.classList.contains('tvfull'));
+    p.addEventListener('failed', tvOnFailed);
+  }
   p.addEventListener('expand', () => {
     const pl = app.playing;
     if (!pl) return;
@@ -486,7 +497,7 @@ app.modal = (html, { className = '', onMount } = {}) => {
   wrap._return = document.activeElement;
   wrap.innerHTML = `<div class="modal ${className}" role="dialog" aria-modal="true"><button class="icon-btn modal-x" data-close aria-label="Lukk">${icon('x')}</button>${html}</div>`;
   wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) closeModal(); });
-  document.body.append(wrap);
+  (document.getElementById('app') || document.body).append(wrap);
   modalEl = wrap;
   const m = wrap.querySelector('.modal');
   onMount?.(m, closeModal);
@@ -542,7 +553,7 @@ function watchForUpdates() {
     bar.className = 'update-bar';
     bar.innerHTML = `<span>Sendetid er oppdatert.</span><button class="btn btn-primary">Last inn på nytt</button>`;
     bar.querySelector('button').onclick = async () => { await store.flush(); location.reload(); };
-    document.body.append(bar);
+    (document.getElementById('app') || document.body).append(bar);
   };
   updateTimer = setInterval(check, 60_000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });

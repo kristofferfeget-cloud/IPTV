@@ -1,10 +1,11 @@
 {
   "name": "sendetid",
   "version": "1.0.0",
-  "description": "IPTV-spiller for nettleseren (Xtream Codes og M3U) med TV-guide og søk",
+  "description": "IPTV-spiller for nettleseren (Xtream Codes og M3U) med TV-guide og s\u00f8k",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build": "node build.mjs"
   },
   "license": "MIT",
   "dependencies": {
@@ -15,5 +16,10 @@
   "type": "module",
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "lightningcss": "^1.33.0",
+    "browserslist": "^4.29.6"
   }
 }

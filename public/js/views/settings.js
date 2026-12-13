@@ -3,6 +3,7 @@ import { api, streamUrl } from '../api.js';
 import { normalizeServer } from '../source.js';
 import { store } from '../store.js';
 import { profileForm } from './profiles.js';
+import { setTvMode, tvModeSetting } from '../tv.js';
 import { $, esc, icon, fullDay, hm, directUrl, LANG_NAMES } from '../util.js';
 
 export function mount(el, r, app) {
@@ -107,6 +108,12 @@ export function mount(el, r, app) {
         </section>` : ''}
 
         <section class="set-sec">
+          <header><h2>TV-modus</h2><p>Styring med fjernkontroll og større visning. Slås på automatisk på Samsung- og LG-TV-er.</p></header>
+          <label class="set-row"><span><b>TV-modus på denne skjermen</b><small>Piltaster flytter markeringen, OK velger, Tilbake går tilbake. Kanal opp/ned og tallknapper bytter kanal.</small></span>
+            <select id="tvMode"><option value="auto" ${tvModeSetting() === 'auto' ? 'selected' : ''}>Automatisk</option><option value="on" ${tvModeSetting() === 'on' ? 'selected' : ''}>På</option><option value="off" ${tvModeSetting() === 'off' ? 'selected' : ''}>Av</option></select></label>
+        </section>
+
+        <section class="set-sec">
           <header><h2>Tilkoblingstest</h2><p>Prøver kanallisten og en kanal på hver måte, direkte fra nettleseren og via serveren, og viser hva leverandøren svarer. Stopper avspillingen mens testen går.</p></header>
           <div class="row-actions"><button class="btn" id="runTest">${icon('refresh')}Kjør tilkoblingstest</button></div>
           <ol class="diag" id="diag"></ol>
@@ -144,6 +151,7 @@ export function mount(el, r, app) {
   };
 
   el.addEventListener('change', (e) => {
+    if (e.target.id === 'tvMode') { setTvMode(e.target.value); return; }
     const k = e.target.dataset.set;
     if (!k) return;
     let v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;

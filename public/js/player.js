@@ -170,8 +170,9 @@ export class Player extends EventTarget {
   nudgeVolume(d) { this.video.muted = false; this.video.volume = clamp(this.video.volume + d, 0, 1); this.saveVolume(); }
   seekBy(sec) { if (this.item && !this.item.live && isFinite(this.video.duration)) this.video.currentTime = clamp(this.video.currentTime + sec, 0, this.video.duration); }
   fullscreen() {
+    if (this.tvToggle) return this.tvToggle();
     if (document.fullscreenElement) return document.exitFullscreen();
-    if (this.el.requestFullscreen) this.el.requestFullscreen().catch(() => {});
+    if (this.el.requestFullscreen) { const r = this.el.requestFullscreen(); if (r && r.catch) r.catch(() => {}); }
     else if (this.video.webkitEnterFullscreen) this.video.webkitEnterFullscreen();
   }
   get active() { return !!this.item; }

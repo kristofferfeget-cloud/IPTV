@@ -34,6 +34,7 @@ Under Innstillinger finnes en tilkoblingstest. Den prøver kanallisten og en kan
 | `MAX_TRANSCODES` | Maks samtidige strømmer i kompatibilitetsmodus (standard 3). |
 | `OPENSUBTITLES_API_KEY` | Slår på «Finn tekst på nett» (OpenSubtitles.com). Lag en gratis konto og en API-nøkkel under *Consumers* på opensubtitles.com. |
 | `OPENSUBTITLES_USERNAME` / `OPENSUBTITLES_PASSWORD` | Valgfritt. Nedlastinger teller da mot kontoens egen dagskvote i stedet for den lille anonyme kvoten. |
+| `SUBS_DAILY_LIMIT` | Maks antall nye tekster som hentes fra OpenSubtitles per døgn (standard 100). Tekster som allerede er lastet ned, teller ikke. |
 | `ALLOW_PRIVATE` | `1` tillater adresser på lokalt nett (sperret som standard). |
 
 Passord kan byttes i appen under Innstillinger. Da lagres et nytt passord (hash) på volumet, og det overstyrer `USERS`.
@@ -49,8 +50,17 @@ Passord kan byttes i appen under Innstillinger. Da lagres et nytt passord (hash)
 
 ```bash
 npm install
+npm run build      # lager public/dist (skript og stilark for alle nettlesere)
 npm start          # http://localhost:3000
 ```
+
+Kjør `npm run build` på nytt etter endringer i `public/js` eller `public/css`. Dockerfilen gjør det automatisk ved hver utrulling.
+
+## TV
+
+På Samsung- og LG-TV-er går siden automatisk over i TV-modus: større visning, markering som flyttes med piltastene, fullskjerm når du velger en kanal, og støtte for kanal opp/ned, tallknapper, fargetaster og medietaster. TV-modus kan også slås på eller av for hver skjerm under Innstillinger, eller med `?tv=1` i adressen.
+
+Mappen `tizen/` er en liten Samsung-app som åpner siden i fullskjerm med full tilgang til fjernkontrollen. Se [tizen/README.md](tizen/README.md) for installasjon.
 
 ## Tekst og favoritter
 

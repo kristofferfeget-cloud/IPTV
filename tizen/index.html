@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>Sendetid</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0F1E24; color: #EDE6D6; font-family: "SamsungOne", "Samsung Sans", sans-serif; overflow: hidden; }
+  .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .logo { width: 160px; height: 140px; margin-bottom: 44px; }
+  h1 { margin: 0 0 18px; font-size: 64px; font-weight: 700; letter-spacing: -.01em; }
+  p { margin: 0; font-size: 30px; color: rgba(237, 230, 214, .7); max-width: 1100px; line-height: 1.45; }
+  .dots { margin-top: 40px; height: 14px; }
+  .dots i { display: inline-block; width: 14px; height: 14px; margin: 0 7px; border-radius: 50%; background: #FFB547; opacity: .25; animation: d 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: .2s; }
+  .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes d { 40% { opacity: 1; } }
+  button { margin-top: 48px; padding: 20px 46px; border: 0; border-radius: 16px; background: #FFB547; color: #0F1E24; font: inherit; font-size: 32px; font-weight: 700; outline: none; }
+  button:focus { box-shadow: 0 0 0 6px #0F1E24, 0 0 0 11px #FFB547; }
+  .hide { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <svg class="logo" viewBox="4 8 32 28" fill="none" stroke="#EDE6D6" stroke-width="2.6" stroke-linecap="round">
+    <rect x="6" y="10" width="28" height="19" rx="5"/><path d="M15 34h10"/><circle cx="28" cy="15.5" r="3" fill="#FF4A3D" stroke="none"/>
+  </svg>
+  <h1 id="title">Sendetid</h1>
+  <p id="text">Kobler til …</p>
+  <div class="dots" id="dots"><i></i><i></i><i></i></div>
+  <button id="retry" class="hide">Prøv igjen</button>
+</div>
+<script>
+  // Adressen til nettsiden. Bytt her hvis du flytter den til et eget domene.
+  var ADRESSE = 'https://sendetid-production.up.railway.app/?tv=1';
+
+  // Be TV-en sende disse tastene til appen i stedet for å bruke dem selv
+  var TASTER = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
+    'ChannelUp', 'ChannelDown', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue', 'Info',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  try {
+    if (window.tizen && tizen.tvinputdevice) {
+      for (var i = 0; i < TASTER.length; i++) { try { tizen.tvinputdevice.registerKey(TASTER[i]); } catch (e) {} }
+    }
+  } catch (e) {}
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function koble() {
+    $('title').textContent = 'Sendetid';
+    $('text').textContent = 'Kobler til …';
+    $('dots').className = 'dots';
+    $('retry').className = 'hide';
+    var ferdig = false;
+    var tidsavbrudd = setTimeout(function () { if (!ferdig) { ferdig = true; feil(); } }, 12000);
+    var base = ADRESSE.replace(/\/?(\?.*)?$/, '');
+    fetch(base + '/api/config', { mode: 'no-cors', cache: 'no-store' }).then(function () {
+      if (ferdig) return;
+      ferdig = true; clearTimeout(tidsavbrudd);
+      location.replace(ADRESSE);
+    }, function () {
+      if (ferdig) return;
+      ferdig = true; clearTimeout(tidsavbrudd);
+      feil();
+    });
+  }
+
+  function feil() {
+    $('title').textContent = 'Får ikke kontakt';
+    $('text').textContent = 'TV-en når ikke Sendetid. Sjekk at TV-en er koblet til internett, og prøv igjen.';
+    $('dots').className = 'dots hide';
+    $('retry').className = '';
+    $('retry').focus();
+  }
+
+  $('retry').addEventListener('click', koble);
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode === 13 && $('retry').className !== 'hide') { e.preventDefault(); koble(); }
+    if (e.keyCode === 10009) { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} }
+  });
+
+  koble();
+</script>
+</body>
+</html>

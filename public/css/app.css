@@ -737,6 +737,60 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
   .modal { padding: 22px 18px; }
 }
 
+/* ---------- TV-modus (fjernkontroll, 10 fot) ---------- */
+html.tv, html.tv body { overflow: hidden; }
+.tv .shell, .tv .boot { height: 100%; }
+.tv .gate, .tv .connecting, .tv .fatal { min-height: 100%; height: 100%; }
+.tv .stage-slot { max-height: calc(var(--appH, 720px) - var(--top) - 200px); }
+.tv .watch-stage { max-height: calc(var(--appH, 720px) - var(--top) - 150px); }
+.tv .modal { max-height: calc(var(--appH, 720px) - 40px); }
+.tv .search kbd, .tv [data-act="pip"], .tv .p-volr { display: none; }
+.tv *:focus { outline: 3px solid var(--amber) !important; outline-offset: 2px; }
+.tv .ch-row:focus, .tv .g-cell:focus, .tv .tile:focus, .tv .bug:focus, .tv .soon:focus, .tv .hit-main:focus,
+.tv .ep:focus, .tv .later:focus, .tv .nav:focus, .tv .cat-list a:focus, .tv .plist-main:focus, .tv .g-ch:focus { background: var(--hover); }
+.tv .ch-row:focus, .tv .cat-list a:focus, .tv .g-cell:focus, .tv .ep:focus, .tv .hit-main:focus, .tv .plist-main:focus, .tv .tv-opt:focus { outline-offset: -3px; }
+.tv input[readonly]:focus { caret-color: transparent; }
+.tv label.set-row:focus { outline-offset: 4px; border-radius: 8px; }
+.tv-picker { width: min(100%, 460px); gap: 10px; }
+.tv-picker h3 { margin: 0 0 4px; font-size: 20px; }
+.tv-opts { display: grid; gap: 4px; }
+.tv-opt { text-align: left; padding: 12px 16px; border-radius: 10px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 17px; cursor: pointer; }
+.tv-opt.on { color: var(--amber); font-weight: 680; }
+.tv-opt:focus { background: var(--hover); }
+.tv .poster-open:focus { outline: none !important; }
+.tv .poster-open:focus .poster-img { outline: 3px solid var(--amber); outline-offset: 2px; }
+.tv .ch-row:focus-within .fav, .tv .poster:focus-within .poster-fav, .tv .tile-wrap:focus-within .poster-fav { opacity: 1; }
+.tv .g-cell:focus { z-index: 2; }
+
+.player.tvfull { position: fixed !important; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; aspect-ratio: auto; z-index: 70; border-radius: 0; }
+.player.tvfull .p-top { padding: 26px 34px; }
+.player.tvfull .p-bottom { padding: 18px 34px 26px; gap: 10px; }
+.player.tvfull .p-title { font-size: 24px; }
+.player.tvfull .p-sub { font-size: 17px; }
+.player.tvfull .p-logo .logo { width: 60px; height: 60px; }
+.player.tvfull .p-prog { font-size: 16px; }
+.player.tvfull .icon-btn { width: 50px; height: 50px; }
+.player.tvfull .icon-btn .ico { width: 26px; height: 26px; }
+.player.tvfull .p-live, .player.tvfull .p-tech { font-size: 15px; }
+.player.tvfull .p-dock-actions { display: none !important; }
+.tv-watching .dock { display: none; }
+.tv-num { position: fixed; top: 28px; right: 36px; z-index: 90; padding: 4px 20px; border-radius: 14px; background: rgba(10, 22, 27, .88); border: 2px solid var(--amber); font-size: 60px; font-weight: 800; font-stretch: 75%; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+
+/* feil i den lille spilleren: bare overskrift og knapper */
+.player.docked.is-error .p-bottom, .player.docked.is-error .p-idtext { display: none; }
+.player.docked.is-error .p-center { padding: 30px 12px 10px; gap: 10px; }
+.player.docked.is-error .p-msg span { display: none; }
+.player.docked.is-error .p-msg strong { font-size: 16px; }
+.player.docked.is-error .p-err-actions .btn { padding: 7px 12px; font-size: 13px; }
+
+/* eldre nettlesere uten aspect-ratio (TV-er før 2021) */
+@supports not (aspect-ratio: 1 / 1) {
+  .stage-slot, .watch-stage { height: 0; padding-top: 56.25%; }
+  .player.docked { height: 225px; }
+  .poster-img, .md-poster, .show-poster { height: 0; padding-top: 150%; position: relative; }
+  .md-poster img, .show-poster img { position: absolute; top: 0; left: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }

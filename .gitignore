@@ -2,3 +2,8 @@ node_modules/
 data/
 .env
 *.log
+public/dist
+tizen/*.wgt
+tizen/.buildResult
+tizen/author-signature.xml
+tizen/signature*.xml

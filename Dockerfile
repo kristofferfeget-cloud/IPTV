@@ -7,8 +7,10 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci
 COPY . .
+# bygg skript og stilark for alle nettlesere, også eldre TV-er; fjern byggeverktøy etterpå
+RUN npm run build && npm prune --omit=dev
 
 ENV NODE_ENV=production
 EXPOSE 3000
