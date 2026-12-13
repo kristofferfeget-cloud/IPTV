@@ -55,8 +55,9 @@ async function boot() {
   app.user = app.config.user;
   watchForUpdates();
   try {
-    const { data } = await api.getData();
-    store.init(data);
+    const { data, rev } = await api.getData();
+    store.init(data, rev);
+    startSync();
   } catch (err) {
     root.innerHTML = `<div class="fatal">${brandMark()}<h1>Fikk ikke hentet dine innstillinger</h1><p>${esc(err.message)}</p><button class="btn btn-primary" onclick="location.reload()">Prøv igjen</button></div>`;
     return;
@@ -537,6 +538,15 @@ setInterval(() => {
 // Når en ny utgave er lagt ut: last inn på nytt med en gang hvis ingenting spilles,
 // ellers vis en knapp. Slik blir ingen sittende med gammel kode i en åpen fane.
 let updateTimer = null;
+// favoritter og innstillinger endret på en annen skjerm (telefonen, TV-en) dukker opp her også
+let syncTimer = null;
+function startSync() {
+  if (syncTimer) return;
+  syncTimer = setInterval(() => { if (!document.hidden) store.refresh(); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) store.refresh(); });
+  window.addEventListener('focus', () => store.refresh());
+}
+
 function watchForUpdates() {
   if (updateTimer) return;
   const mine = app.config?.version;

@@ -128,12 +128,23 @@ const routes = {
   'POST /api/logout': async (req, res) => send(req, res, 200, { ok: true }, undefined, { 'Set-Cookie': cookie(req, '', 0) }),
 
   // brukerens lagrede data (spillelister, favoritter, innstillinger)
-  'GET /api/me/data': async (req, res) => send(req, res, 200, { data: users.getData(req.user) }),
+  // ?since=<versjon>: svarer bare med versjonen hvis ingenting er endret (billig å spørre ofte)
+  'GET /api/me/data': async (req, res) => {
+    const rev = users.getRev(req.user);
+    const since = new URL(req.url, 'http://x').searchParams.get('since');
+    if (since !== null && Number(since) === rev) return send(req, res, 200, { rev, same: true });
+    send(req, res, 200, { data: users.getData(req.user), rev });
+  },
+  // rev = versjonen skjermen bygde endringene sine på. Er den utdatert (endret på en annen skjerm),
+  // svarer vi 409 med de nyeste dataene, så skjermen kan legge endringene sine oppå og prøve igjen.
   'PUT /api/me/data': async (req, res) => {
-    const { data } = await readJson(req, 500_000);
+    const { data, rev } = await readJson(req, 500_000);
     if (!data || typeof data !== 'object') throw new HttpError(400, 'Mangler data');
-    users.setData(req.user, data);
-    send(req, res, 200, { ok: true });
+    const cur = users.getRev(req.user);
+    if (rev !== undefined && rev !== null && Number(rev) !== cur) {
+      return send(req, res, 409, { error: 'Endret på en annen skjerm', data: users.getData(req.user), rev: cur });
+    }
+    send(req, res, 200, { ok: true, rev: users.setData(req.user, data) });
   },
   'POST /api/me/password': async (req, res) => {
     if (!users.multi) throw new HttpError(400, 'Brukere er ikke slått på');

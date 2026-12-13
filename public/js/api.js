@@ -23,9 +23,11 @@ async function req(method, path, body) {
   if (res.status === 401 && !path.startsWith('/api/login')) onUnauthorized();
   const ct = res.headers.get('content-type') || '';
   if (!res.ok) {
-    let msg = '';
-    try { msg = (await res.json()).error; } catch { /* tomt */ }
-    throw new ApiError(msg || `Serveren svarte med feil ${res.status}`, res.status);
+    let body = null;
+    try { body = await res.json(); } catch { /* tomt */ }
+    const err = new ApiError(body?.error || `Serveren svarte med feil ${res.status}`, res.status);
+    err.body = body;
+    throw err;
   }
   return ct.includes('json') ? res.json() : res.text();
 }
@@ -33,8 +35,8 @@ async function req(method, path, body) {
 export const api = {
   config: () => req('GET', '/api/config'),
   login: (user, password) => req('POST', '/api/login', { user, password }),
-  getData: () => req('GET', '/api/me/data'),
-  putData: (data) => req('PUT', '/api/me/data', { data }),
+  getData: (since) => req('GET', since == null ? '/api/me/data' : `/api/me/data?since=${since}`),
+  putData: (data, rev) => req('PUT', '/api/me/data', { data, rev }),
   changePassword: (current, next) => req('POST', '/api/me/password', { current, next }),
   logout: () => req('POST', '/api/logout'),
   xtream: (p, action, params) => req('POST', '/api/xtream', { server: p.server, username: p.username, password: p.password, action, params }),

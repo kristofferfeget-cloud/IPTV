@@ -29,32 +29,99 @@ const listeners = new Set();
 let saveError = null;
 let ready = false;   // aldri lagre før brukerens data er hentet
 let dirty = false;
+let rev = null;      // serverens versjon av dataene denne skjermen har
+// Endringer gjort på denne skjermen siden siste lagring. Har en annen skjerm (telefonen, TV-en)
+// lagret i mellomtiden, henter vi de nyeste dataene og legger disse endringene oppå på nytt.
+let ops = [];
+let pushing = null;
+
+const normalize = (d0) => {
+  const d = d0 || {};
+  const s = { ...empty(), ...d, settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) } };
+  s.favMeta ||= {};
+  s.subs ||= {};
+  s.fav ||= {}; s.recent ||= {}; s.resume ||= {};
+  return s;
+};
+const snapshot = () => ({
+  favs: JSON.stringify([state.fav, state.favMeta]),
+  recent: JSON.stringify(state.recent),
+  resume: JSON.stringify(state.resume),
+  subs: JSON.stringify(state.subs),
+  settings: JSON.stringify(state.settings),
+  profiles: JSON.stringify([state.profiles, state.activeId]),
+});
+// ta i bruk data fra serveren, legg våre ulagrede endringer oppå, og si fra om det som endret seg
+function adopt(data, newRev) {
+  const before = snapshot();
+  state = normalize(data);
+  rev = newRev;
+  for (const fn of ops) { try { fn(); } catch { /* hopp over */ } }
+  const after = snapshot();
+  for (const k of Object.keys(after)) if (after[k] !== before[k]) listeners.forEach((fn) => fn(k));
+}
+
 const pushNow = async () => {
-  if (!ready || !dirty) return;
-  dirty = false;
-  try { await api.putData(state); saveError = null; } catch (err) { saveError = err; dirty = true; }
+  if (!ready) return;
+  if (pushing) { await pushing; if (!dirty) return; }
+  if (!dirty) return;
+  pushing = (async () => {
+    for (let attempt = 0; attempt < 4 && dirty; attempt++) {
+      dirty = false;
+      const sent = ops.length;
+      try {
+        const r = await api.putData(state, rev);
+        if (r && r.rev != null) rev = r.rev;
+        ops.splice(0, sent);
+        saveError = null;
+      } catch (err) {
+        dirty = true;
+        if (err.status === 409 && err.body?.data) { adopt(err.body.data, err.body.rev); continue; }
+        saveError = err;
+        break;
+      }
+    }
+  })();
+  try { await pushing; } finally { pushing = null; }
 };
 const push = debounce(pushNow, 700);
 const changed = (what) => { dirty = true; push(); listeners.forEach((fn) => fn(what)); };
+// gjør en endring og husk den, så den kan legges oppå nyere data fra en annen skjerm
+const apply = (what, fn) => {
+  fn();
+  ops.push(fn);
+  if (ops.length > 500) ops.splice(0, ops.length - 500);
+  changed(what);
+};
 
 // lagre med en gang hvis fanen lukkes midt i en endring
 addEventListener('pagehide', () => {
   if (!ready || !dirty) return;
   try {
-    fetch('/api/me/data', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: state }) });
+    fetch('/api/me/data', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: state, rev }) });
   } catch { /* ingenting */ }
 });
 
 export const store = {
-  init(data) {
-    const d = data || {};
-    state = { ...empty(), ...d, settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) } };
-    state.favMeta ||= {};
-    state.subs ||= {};
+  init(data, version) {
+    state = normalize(data);
+    rev = version ?? null;
+    ops = [];
     ready = true;
     dirty = false;
   },
   flush: pushNow,
+  // hent endringer gjort på andre skjermer (kalles jevnlig og når siden blir synlig igjen)
+  async refresh() {
+    if (!ready) return;
+    if (dirty || ops.length || pushing) return pushNow();
+    try {
+      const r = await api.getData(rev);
+      if (!r || r.same || !r.data) return;
+      if (dirty || ops.length) return pushNow(); // noe ble endret her mens vi spurte
+      adopt(r.data, r.rev);
+    } catch { /* prøver igjen senere */ }
+  },
   get saveError() { return saveError; },
   onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
@@ -67,28 +134,31 @@ export const store = {
   get group() { return groupKey(this.active); },
   addProfile(p) {
     const profile = { id: crypto.randomUUID?.() || String(Date.now()), createdAt: Date.now(), ...p };
-    state.profiles.push(profile);
-    state.activeId = profile.id;
     this.setDevice('activeProfile', profile.id);
-    changed('profiles');
-    return profile;
+    apply('profiles', () => {
+      if (!state.profiles.some((x) => x.id === profile.id)) state.profiles.push({ ...profile });
+      state.activeId = profile.id;
+    });
+    return state.profiles.find((x) => x.id === profile.id);
   },
   updateProfile(id, patch) {
-    const p = state.profiles.find((x) => x.id === id);
-    if (p) Object.assign(p, patch);
-    changed('profiles');
+    apply('profiles', () => {
+      const p = state.profiles.find((x) => x.id === id);
+      if (p) Object.assign(p, patch);
+    });
   },
   removeProfile(id) {
-    state.profiles = state.profiles.filter((p) => p.id !== id);
-    delete state.fav[id];
-    delete state.recent[id];
-    if (state.activeId === id) state.activeId = null;
-    changed('profiles');
+    apply('profiles', () => {
+      state.profiles = state.profiles.filter((p) => p.id !== id);
+      delete state.fav[id];
+      delete state.recent[id];
+      if (state.activeId === id) state.activeId = null;
+    });
   },
-  setActive(id) { state.activeId = id; this.setDevice('activeProfile', id); changed('profiles'); },
+  setActive(id) { this.setDevice('activeProfile', id); apply('profiles', () => { state.activeId = id; }); },
 
   get settings() { return state.settings; },
-  set(key, value) { state.settings[key] = value; changed('settings'); },
+  set(key, value) { apply('settings', () => { state.settings[key] = value; }); },
 
   get device() { return device; },
   setDevice(key, value) {
@@ -101,17 +171,15 @@ export const store = {
   // id-er: x… kanal, m… film, s… serie. meta (navn, bilde, type) lagres så favorittsiden
   // kan vises uten å hente hele film- og seriekatalogen
   toggleFav(id, meta) {
-    const list = this.favs().slice();
-    const i = list.indexOf(id);
-    const g = this.group;
-    state.favMeta[g] ||= {};
-    if (i >= 0) { list.splice(i, 1); delete state.favMeta[g][id]; } else {
-      list.unshift(id);
-      if (meta) state.favMeta[g][id] = meta;
-    }
-    state.fav[g] = list;
-    changed('favs');
-    return i < 0;
+    const on = !this.isFav(id);
+    const g = this.group, aid = this.active?.id;
+    apply('favs', () => {
+      const list = (state.fav[g] || state.fav[aid] || []).filter((x) => x !== id);
+      state.favMeta[g] ||= {};
+      if (on) { list.unshift(id); if (meta) state.favMeta[g][id] = meta; } else delete state.favMeta[g][id];
+      state.fav[g] = list;
+    });
+    return on;
   },
   favMeta(id) { return state.favMeta[this.group]?.[id] || null; },
 
@@ -119,24 +187,27 @@ export const store = {
   subChoice(id) { return state.subs[`${this.group}:${id}`] || null; },
   setSubChoice(id, choice) {
     const k = `${this.group}:${id}`;
-    if (choice) state.subs[k] = choice; else delete state.subs[k];
-    const keys = Object.keys(state.subs);
-    if (keys.length > 400) for (const old of keys.slice(0, keys.length - 400)) delete state.subs[old];
-    changed('subs');
+    apply('subs', () => {
+      if (choice) state.subs[k] = choice; else delete state.subs[k];
+      const keys = Object.keys(state.subs);
+      if (keys.length > 400) for (const old of keys.slice(0, keys.length - 400)) delete state.subs[old];
+    });
   },
 
   recents() { return state.recent[this.group] || state.recent[this.active?.id] || []; },
   pushRecent(id) {
-    const list = this.recents().filter((x) => x !== id);
-    list.unshift(id);
-    state.recent[this.group] = list.slice(0, 16);
-    changed('recent');
+    const g = this.group, aid = this.active?.id;
+    apply('recent', () => {
+      const list = (state.recent[g] || state.recent[aid] || []).filter((x) => x !== id);
+      list.unshift(id);
+      state.recent[g] = list.slice(0, 16);
+    });
   },
 
   resumeAt(id) { return state.resume[`${this.group}:${id}`] || state.resume[`${this.active?.id}:${id}`] || 0; },
   setResume(id, t) {
     const k = `${this.group}:${id}`;
-    if (t > 5) state.resume[k] = Math.floor(t); else delete state.resume[k];
-    changed('resume');
+    const v = Math.floor(t);
+    apply('resume', () => { if (t > 5) state.resume[k] = v; else delete state.resume[k]; });
   },
 };
