@@ -183,6 +183,7 @@ const P = {
   logout: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11"/>',
   expand: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
   alert: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+  pulse: '<path d="M2.5 12.5h4l2.5-6 4 12 3-8.5 1.5 2.5h4"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   back: '<path d="M10 5 3 12l7 7M3 12h18"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',

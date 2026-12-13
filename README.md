@@ -27,6 +27,8 @@ Under Innstillinger finnes en tilkoblingstest. Den prøver kanallisten og en kan
 |---|---|
 | `USERS` | Brukere og startpassord: `Kristoffer:passord1,Thomas:passord2,Pappa hjemme:passord3`. Navn kan ha mellomrom; adressen blir da `/pappa-hjemme`. Uten denne er appen åpen for alle (bare til lokal bruk). |
 | `USERS_EXTRA` | Flere brukere i samme format. Kommer i tillegg til `USERS`, så du slipper å skrive den om. |
+| `ADMIN_USERS` | Hvem som får adminsiden, for eksempel `Kristoffer`. |
+| `ADMIN_LINES` | Leverandørlinjene som vises på adminsiden: `Linje 1\|http://server\|brukernavn\|passord;Linje 2\|…`. Hemmelig, så den skal bare ligge på Railway. Linjer som brukerne har lagret, vises også. |
 | `SESSION_SECRET` | Tilfeldig streng for innloggingscookies. Lages automatisk og lagres på volumet hvis den mangler. |
 | `DATA_DIR` | Hvor brukerdata lagres. På Railway brukes volumet automatisk (`RAILWAY_VOLUME_MOUNT_PATH`). |
 | `EPG_DAYS` | Hvor mange dager frem guiden holdes i minnet (standard 3). |
@@ -62,6 +64,10 @@ Kjør `npm run build` på nytt etter endringer i `public/js` eller `public/css`.
 På Samsung- og LG-TV-er går siden automatisk over i TV-modus: større visning, markering som flyttes med piltastene, fullskjerm når du velger en kanal, og støtte for kanal opp/ned, tallknapper, fargetaster og medietaster. TV-modus kan også slås på eller av for hver skjerm under Innstillinger, eller med `?tv=1` i adressen.
 
 Mappen `tizen/` er en liten Samsung-app som åpner siden i fullskjerm med full tilgang til fjernkontrollen. Se [tizen/README.md](tizen/README.md) for installasjon.
+
+## Admin
+
+Brukerne i `ADMIN_USERS` får «Admin» i menyen. Der ser du for hver linje hvor mange tilkoblinger leverandøren melder i bruk, hvem i KJ TV som bruker den akkurat nå (bruker, enhet, kanal, om det går via server eller direkte), hvem som har den lagret, og siste feil og hendelser fra spillerne. Tilkoblinger leverandøren teller, men som ingen KJ TV-skjerm melder om, vises som «ikke en KJ TV-skjerm» (typisk en annen app).
 
 ## Tekst og favoritter
 

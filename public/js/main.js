@@ -13,6 +13,8 @@ import * as vod from './views/vod.js';
 import * as watch from './views/watch.js';
 import * as settings from './views/settings.js';
 import * as favorites from './views/favorites.js';
+import * as admin from './views/admin.js';
+import { startPresence } from './presence.js';
 import { renderLogin, renderProfiles } from './views/profiles.js';
 import { isTvDevice, initTv, tvAfterRoute, tvOnPlaying, tvOnStopped, tvOnFailed } from './tv.js';
 
@@ -65,6 +67,7 @@ async function boot() {
   if (!app.player) {
     app.player = new Player({ canTranscode: app.config.transcode });
     wirePlayer();
+    startPresence(app);
   }
   startActive();
 }
@@ -140,6 +143,7 @@ function renderShell() {
         ${hasSeries ? `<a class="nav" href="#/series" data-nav="series show">${icon('series')}<span>Serier</span></a>` : ''}
         <a class="nav" href="#/favorites" data-nav="favorites">${icon('star')}<span>Favoritter</span></a>
         <span class="rail-flex"></span>
+        ${app.config.admin ? `<a class="nav" href="#/admin" data-nav="admin">${icon('pulse')}<span>Admin</span></a>` : ''}
         <a class="nav" href="#/settings" data-nav="settings">${icon('settings')}<span>Innstillinger</span></a>
       </nav>
       <header class="topbar">
@@ -201,7 +205,7 @@ function tickClock() {
 
 // ---------- navigasjon ----------
 const views = {
-  home, live, guide, search, watch, settings, favorites,
+  home, live, guide, search, watch, settings, favorites, admin,
   movies: vod.movies, series: vod.series, show: vod.show,
 };
 let current = null;

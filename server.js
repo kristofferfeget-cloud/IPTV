@@ -13,6 +13,7 @@ import {
 import * as epg from './lib/epg.js';
 import { createUsers, userKey } from './lib/users.js';
 import * as subs from './lib/subs.js';
+import * as admin from './lib/admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -23,6 +24,11 @@ const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice
 // USERS_EXTRA: flere brukere uten å måtte skrive om USERS (samme format)
 const usersEnv = [process.env.USERS, process.env.USERS_EXTRA].filter(Boolean).join(',');
 const users = createUsers({ dataDir: DATA_DIR, usersEnv, secret: process.env.SESSION_SECRET });
+// ADMIN_USERS: hvem som ser adminsiden. ADMIN_LINES: leverandørlinjene som vises der (hemmelig, bare på Railway)
+const ADMIN_KEYS = new Set(String(process.env.ADMIN_USERS || '').split(',').map((n) => userKey(n.trim())).filter(Boolean));
+const ADMIN_LINES = admin.parseLines(process.env.ADMIN_LINES);
+const isAdmin = (key) => !!key && ADMIN_KEYS.has(key);
+const nameOf = (key) => users.get(key)?.name || key;
 epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 subs.setSubsDir(path.join(DATA_DIR, 'subs'));
 
@@ -109,6 +115,7 @@ const routes = {
       videoTranscode: videoTranscodeAllowed,
       version: VERSION,
       subtitles: subs.subsEnabled(),
+      admin: isAdmin(key),
     });
   },
 
@@ -130,6 +137,17 @@ const routes = {
   'POST /api/logout': async (req, res) => send(req, res, 200, { ok: true }, undefined, { 'Set-Cookie': cookie(req, '', 0) }),
 
   // brukerens lagrede data (spillelister, favoritter, innstillinger)
+  // hva denne skjermen spiller akkurat nå (vises på adminsiden)
+  'POST /api/me/now': async (req, res) => {
+    const body = await readJson(req, 10_000);
+    admin.report(req.user, nameOf(req.user), body || {}, req.headers['user-agent'] || '', clientIp(req));
+    send(req, res, 200, { ok: true });
+  },
+  'GET /api/admin/status': async (req, res) => {
+    if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');
+    send(req, res, 200, await admin.status({ lines: ADMIN_LINES, users: users.all() }));
+  },
+
   // ?since=<versjon>: svarer bare med versjonen hvis ingenting er endret (billig å spørre ofte)
   'GET /api/me/data': async (req, res) => {
     const rev = users.getRev(req.user);
@@ -224,6 +242,13 @@ routes['POST /api/diag/log'] = async (req, res) => {
   const rows = (Array.isArray(body.results) ? body.results : [body]).slice(0, 20)
     .map((r) => `${clean(r.test)}=${clean(r.status)}${r.error ? `(${clean(r.error)})` : ''}`);
   console.log(`[diag] ${req.user} ${clean(body.kind)} ${rows.join('  ')}`);
+  if (body.kind === 'play') {
+    const r = Array.isArray(body.results) ? body.results[0] || {} : body;
+    const test = clean(r.test);
+    admin.logEvent({ user: nameOf(req.user), level: /^ok-/.test(test) ? 'ok' : /^fail-/.test(test) ? 'warn' : 'info', test, status: clean(r.status), error: clean(r.error) });
+  } else if (body.kind === 'test') {
+    admin.logEvent({ user: nameOf(req.user), level: 'info', test: 'tilkoblingstest', status: rows.join('  ').slice(0, 300) });
+  }
   send(req, res, 200, { ok: true });
 };
 const OPEN_ROUTES = new Set(['GET /api/config', 'POST /api/login', 'POST /api/logout']);
@@ -302,6 +327,7 @@ server.requestTimeout = 0; // live-strømmer varer lenge
 server.listen(PORT, () => {
   console.log(`KJ TV kjører på http://localhost:${PORT}`);
   console.log(`  brukere: ${users.multi ? users.names().join(', ') : 'av (sett USERS før du legger den ut på nett)'}`);
+  if (ADMIN_KEYS.size) console.log(`  admin: ${[...ADMIN_KEYS].map(nameOf).join(', ')}, ${ADMIN_LINES.length} linjer i ADMIN_LINES`);
   console.log(`  lagring: ${DATA_DIR}`);
   subs.selfCheck().catch((e) => console.log('  tekst (OpenSubtitles): sjekk feilet –', e.message));
   console.log(`  kompatibilitetsmodus (ffmpeg): ${hasFfmpeg ? 'tilgjengelig' : 'ikke installert'}`);
