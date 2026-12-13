@@ -12,6 +12,7 @@ import {
 } from './lib/upstream.js';
 import * as epg from './lib/epg.js';
 import { createUsers, userKey } from './lib/users.js';
+import * as subs from './lib/subs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -21,6 +22,7 @@ const AUTH_COOKIE = 'sendetid_auth';
 const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice(0, 12);
 const users = createUsers({ dataDir: DATA_DIR, usersEnv: process.env.USERS, secret: process.env.SESSION_SECRET });
 epg.setEpgDir(path.join(DATA_DIR, 'epg'));
+subs.setSubsDir(path.join(DATA_DIR, 'subs'));
 
 const PUBLIC = path.join(__dirname, 'public');
 const VENDOR = {
@@ -104,6 +106,7 @@ const routes = {
       transcode: hasFfmpeg,
       videoTranscode: videoTranscodeAllowed,
       version: VERSION,
+      subtitles: subs.subsEnabled(),
     });
   },
 
@@ -165,6 +168,17 @@ const routes = {
     const { text } = await fetchText(String(url || '').trim(), { timeoutMs: 120_000 });
     if (!/#EXTM3U|#EXTINF/i.test(text.slice(0, 20000))) throw new HttpError(422, 'Adressen ga ikke en M3U-spilleliste');
     send(req, res, 200, text, 'text/plain; charset=utf-8');
+  },
+
+  // undertekster
+  'POST /api/subs/search': async (req, res) => {
+    const q = await readJson(req, 10_000);
+    send(req, res, 200, await subs.search(q));
+  },
+  'POST /api/subs/download': async (req, res) => {
+    const { fileId } = await readJson(req, 2_000);
+    const r = await subs.download(fileId);
+    send(req, res, 200, r.vtt, 'text/vtt; charset=utf-8', { 'X-Subs-Cached': r.cached ? '1' : '0', 'X-Subs-Remaining': r.remaining ?? '' });
   },
 
   // TV-guide

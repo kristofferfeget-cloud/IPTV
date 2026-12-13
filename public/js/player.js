@@ -1,7 +1,7 @@
 // Videospilleren. Prøver hver kandidat i tur og orden (TS, HLS, kompatibilitetsmodus)
 // til noe spiller, og kobler til på nytt hvis en direktesending faller ut.
 import { api, streamUrl, transcodeUrl } from './api.js';
-import { icon, esc, hm, pct, clamp, directUrl } from './util.js';
+import { icon, esc, hm, pct, clamp, directUrl, LANG_NAMES } from './util.js';
 import { store } from './store.js';
 
 // Leverandørkoder: «opptatt» (grense for tilkoblinger/kvote) og «avvist» (konto/IP)
@@ -27,6 +27,7 @@ export class Player extends EventTarget {
     el.innerHTML = `
       <video playsinline preload="auto"></video>
       <div class="p-shade"></div>
+      <div class="p-subs" aria-live="off"></div>
       <div class="p-top">
         <div class="p-id"><span class="p-logo"></span><div class="p-idtext"><div class="p-title"></div><div class="p-sub"></div></div></div>
         <div class="p-dock-actions">
@@ -60,16 +61,23 @@ export class Player extends EventTarget {
           <span class="p-live"><i></i>Direkte</span>
           <span class="p-tech"></span>
           <span class="p-flex"></span>
+          <button class="icon-btn p-fav" data-act="fav" title="Favoritt" aria-label="Favoritt" aria-pressed="false">${icon('star')}</button>
+          <button class="icon-btn p-cc" data-act="subs" title="Tekst (T)" aria-label="Tekst" aria-expanded="false">${icon('cc')}</button>
           <button class="icon-btn" data-act="pip" title="Bilde-i-bilde" aria-label="Bilde-i-bilde">${icon('pip')}</button>
           <button class="icon-btn" data-act="full" title="Fullskjerm (F)" aria-label="Fullskjerm">${icon('full')}</button>
         </div>
-      </div>`;
+      </div>
+      <div class="p-panel" role="dialog" aria-label="Tekst" hidden></div>`;
     const q = (s) => el.querySelector(s);
     this.video = q('video');
     this.r = {
       logo: q('.p-logo'), title: q('.p-title'), sub: q('.p-sub'), msg: q('.p-msg'), tech: q('.p-tech'),
       t0: q('.p-t0'), t1: q('.p-t1'), fill: q('.p-fill'), seek: q('.p-seek'), vol: q('.p-volr'), mute: q('.p-mute'), pp: q('.p-pp'),
+      subs: q('.p-subs'), panel: q('.p-panel'), cc: q('.p-cc'), fav: q('.p-fav'),
     };
+    this.subs = null; // { cues, label, offset, fileId, lang }
+    this.r.panel.addEventListener('click', (e) => this.onPanelClick(e));
+    this.r.panel.addEventListener('change', (e) => this.onPanelFile(e));
     if (!document.pictureInPictureEnabled) q('[data-act="pip"]').remove();
 
     // volum per enhet
@@ -79,6 +87,7 @@ export class Player extends EventTarget {
     this.syncVolume();
 
     el.addEventListener('click', (e) => {
+      if (e.target.closest('.p-panel')) return;
       const b = e.target.closest('[data-act]');
       if (b) { e.stopPropagation(); this.action(b.dataset.act); return; }
       if (e.target === this.video || e.target.classList.contains('p-shade')) {
@@ -126,6 +135,8 @@ export class Player extends EventTarget {
     this.loggedOk = false;
     this.el.classList.remove('is-empty', 'is-error');
     this.el.classList.toggle('is-live', !!item.live);
+    this.clearSubtitles(false);
+    this.closeSubsPanel();
     this.r.logo.innerHTML = item.logoHtml || '';
     this.r.title.textContent = item.title || '';
     this.r.sub.textContent = item.sub || '';
@@ -136,6 +147,8 @@ export class Player extends EventTarget {
 
   stop() {
     this.stopEngines();
+    this.clearSubtitles(false);
+    this.closeSubsPanel();
     this.item = null;
     this.el.className = 'player is-empty' + (this.el.classList.contains('docked') ? ' docked' : '');
     this.dispatchEvent(new Event('stopped'));
@@ -163,6 +176,169 @@ export class Player extends EventTarget {
   }
   get active() { return !!this.item; }
 
+  // ---------- favoritt ----------
+  setFav(on) {
+    this.r.fav.classList.toggle('on', !!on);
+    this.r.fav.setAttribute('aria-pressed', String(!!on));
+    this.r.fav.title = on ? 'Fjern fra favoritter' : 'Legg til i favoritter';
+  }
+
+  // ---------- tekst ----------
+  // Ekstern tekst (nett eller fil) tegnes av spilleren selv, så den kan forskyves i tid
+  // og alltid ligger over kontrollene. Innebygde spor vises av nettleseren.
+  setSubtitles(text, { label = 'Tekst', fileId = null, lang = '', offset = 0 } = {}) {
+    const cues = parseSubs(text);
+    if (!cues.length) throw new Error('Fant ingen tekstlinjer i filen');
+    this.disableTracks();
+    this.subs = { cues, label, fileId, lang, offset };
+    this.el.dataset.subsize = store.settings.subSize || 'm';
+    this.el.classList.add('has-subs');
+    clearInterval(this.subTimer);
+    this.subTimer = setInterval(() => this.renderCues(), 150);
+    this.renderCues(true);
+    if (!this.r.panel.hidden) this.renderPanel();
+  }
+
+  clearSubtitles(notify = true) {
+    clearInterval(this.subTimer);
+    this.subTimer = null;
+    const had = !!this.subs;
+    this.subs = null;
+    this.r.subs.innerHTML = '';
+    this.lastCueKey = '';
+    this.el.classList.remove('has-subs');
+    if (notify && had) this.dispatchEvent(new CustomEvent('subchoice', { detail: null }));
+  }
+
+  nudgeSubs(d) {
+    if (!this.subs) return;
+    this.subs.offset = Math.round((this.subs.offset + d) * 10) / 10;
+    this.renderCues(true);
+    this.dispatchEvent(new CustomEvent('subchoice', { detail: this.subChoice() }));
+    if (!this.r.panel.hidden) this.renderPanel();
+  }
+
+  subChoice() {
+    const s = this.subs;
+    return s?.fileId ? { fileId: s.fileId, lang: s.lang, label: s.label, offset: s.offset } : null;
+  }
+
+  renderCues(force = false) {
+    const s = this.subs;
+    if (!s) return;
+    const t = this.video.currentTime - s.offset;
+    const active = s.cues.filter((c) => c.s <= t && c.e > t);
+    const key = active.map((c) => c.s).join(',');
+    if (!force && key === this.lastCueKey) return;
+    this.lastCueKey = key;
+    this.r.subs.innerHTML = active.map((c) => `<span>${esc(c.text).replace(/&lt;(\/?)(i|b|u)&gt;/gi, '<$1$2>').replace(/\n/g, '<br>')}</span>`).join('<br>');
+  }
+
+  disableTracks() {
+    if (this.hls) { try { this.hls.subtitleTrack = -1; this.hls.subtitleDisplay = false; } catch { /* ok */ } }
+    for (const t of this.video.textTracks) if (t.mode !== 'disabled') t.mode = 'disabled';
+  }
+
+  embeddedTracks() {
+    const out = [];
+    if (this.hls?.subtitleTracks?.length) {
+      this.hls.subtitleTracks.forEach((t, i) => out.push({ id: `hls:${i}`, label: t.name || LANG_NAMES[t.lang] || t.lang || `Spor ${i + 1}`, on: this.hls.subtitleTrack === i && this.hls.subtitleDisplay }));
+    } else {
+      [...this.video.textTracks].forEach((t, i) => {
+        if (t.kind === 'subtitles' || t.kind === 'captions') out.push({ id: `tt:${i}`, label: t.label || LANG_NAMES[t.language] || t.language || `Spor ${i + 1}`, on: t.mode === 'showing' });
+      });
+    }
+    return out;
+  }
+
+  toggleSubsPanel() { if (this.r.panel.hidden) this.openSubsPanel(); else this.closeSubsPanel(); }
+  openSubsPanel() {
+    if (!this.item) return;
+    this.r.panel.hidden = false;
+    this.r.cc.setAttribute('aria-expanded', 'true');
+    this.el.classList.add('panel-open');
+    this.renderPanel();
+  }
+  closeSubsPanel() {
+    this.r.panel.hidden = true;
+    this.r.cc.setAttribute('aria-expanded', 'false');
+    this.el.classList.remove('panel-open');
+    this.subResults = null;
+  }
+
+  renderPanel(status = '') {
+    const s = this.subs;
+    const tracks = this.embeddedTracks();
+    const anyOn = !!s || tracks.some((t) => t.on);
+    const canSearch = !!(this.subtitleSearch && this.item && !this.item.live && this.searchEnabled);
+    const res = this.subResults;
+    this.r.panel.innerHTML = `
+      <div class="sp-head"><b>Tekst</b><button class="icon-btn" data-sp="close" aria-label="Lukk">${icon('x')}</button></div>
+      <div class="sp-list">
+        <button class="sp-opt ${anyOn ? '' : 'on'}" data-sp="off">${icon('check')}<span>Av</span></button>
+        ${tracks.map((t) => `<button class="sp-opt ${t.on ? 'on' : ''}" data-sp="${t.id}">${icon('check')}<span>${esc(t.label)}</span><em>Innebygd</em></button>`).join('')}
+        ${s ? `<button class="sp-opt on" data-sp="ext">${icon('check')}<span>${esc(s.label)}</span></button>` : ''}
+      </div>
+      ${s ? `<div class="sp-offset"><span>Kommer teksten feil?</span><button class="sp-btn" data-off="-0.5" aria-label="Vis teksten et halvt sekund tidligere">−0,5 s</button><b>${s.offset > 0 ? '+' : ''}${s.offset.toFixed(1).replace('.', ',')} s</b><button class="sp-btn" data-off="0.5" aria-label="Vis teksten et halvt sekund senere">+0,5 s</button></div>` : ''}
+      <div class="sp-actions">
+        ${canSearch ? `<button class="sp-btn wide" data-sp="search">${icon('search')}Finn tekst på nett</button>` : ''}
+        <label class="sp-btn wide">${icon('upload')}Bruk fil fra PC-en<input type="file" accept=".srt,.vtt,.txt,text/vtt" hidden></label>
+      </div>
+      ${this.item?.live && !tracks.length ? '<p class="sp-note">Tekst fra direkte-TV (tekst-TV) kan ikke vises i nettleseren.</p>' : ''}
+      ${status ? `<p class="sp-note">${status}</p>` : ''}
+      ${res ? (res.length ? `<div class="sp-results">${res.slice(0, 40).map((r, i) => `
+        <button class="sp-res ${s?.fileId === r.fileId ? 'on' : ''}" data-res="${i}">
+          <b>${esc(LANG_NAMES[r.lang] || r.lang)}</b>
+          <span>${esc(r.release || r.title || 'Uten navn')}</span>
+          <em>${r.cached ? 'Lagret' : `${r.downloads.toLocaleString('nb-NO')} nedlastinger`}${r.hi ? ', for hørselshemmede' : ''}${r.machine ? ', maskinoversatt' : ''}</em>
+        </button>`).join('')}</div>` : '<p class="sp-note">Fant ingen tekst på språkene du har valgt. Du kan velge flere språk under Innstillinger.</p>') : ''}`;
+  }
+
+  async onPanelClick(e) {
+    const b = e.target.closest('[data-sp], [data-off], [data-res]');
+    if (!b) return;
+    e.stopPropagation();
+    if (b.dataset.off) return this.nudgeSubs(Number(b.dataset.off));
+    if (b.dataset.res !== undefined) {
+      const r = this.subResults?.[Number(b.dataset.res)];
+      if (!r) return;
+      this.renderPanel('Henter tekst …');
+      try {
+        const text = await this.subtitleDownload(r.fileId);
+        this.setSubtitles(text, { label: `${LANG_NAMES[r.lang] || r.lang} fra nettet`, fileId: r.fileId, lang: r.lang });
+        this.dispatchEvent(new CustomEvent('subchoice', { detail: this.subChoice() }));
+        this.closeSubsPanel();
+      } catch (err) { this.renderPanel(esc(err.message)); }
+      return;
+    }
+    const v = b.dataset.sp;
+    if (v === 'close') return this.closeSubsPanel();
+    if (v === 'off') { this.clearSubtitles(); this.disableTracks(); return this.renderPanel(); }
+    if (v === 'ext') return;
+    if (v === 'search') {
+      this.subResults = null;
+      this.renderPanel('Søker …');
+      try { this.subResults = await this.subtitleSearch(); this.renderPanel(); } catch (err) { this.renderPanel(esc(err.message)); }
+      return;
+    }
+    if (v.startsWith('hls:')) { this.clearSubtitles(); this.hls.subtitleTrack = Number(v.slice(4)); this.hls.subtitleDisplay = true; return this.renderPanel(); }
+    if (v.startsWith('tt:')) {
+      this.clearSubtitles();
+      [...this.video.textTracks].forEach((t, i) => { t.mode = i === Number(v.slice(3)) ? 'showing' : 'disabled'; });
+      return this.renderPanel();
+    }
+  }
+
+  async onPanelFile(e) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const text = await f.text();
+      this.setSubtitles(text, { label: f.name.replace(/\.(srt|vtt|txt)$/i, '') });
+      this.closeSubsPanel();
+    } catch (err) { this.renderPanel(esc(err.message || 'Kunne ikke lese filen')); }
+  }
+
   // ---------- intern ----------
   action(act) {
     if (act === 'toggle') this.toggle();
@@ -171,7 +347,8 @@ export class Player extends EventTarget {
     else if (act === 'pip') { if (document.pictureInPictureElement) document.exitPictureInPicture(); else this.video.requestPictureInPicture?.().catch(() => {}); }
     else if (act === 'retry') this.retry();
     else if (act === 'prev' || act === 'next' || act === 'skip') this.dispatchEvent(new CustomEvent('zap', { detail: act === 'prev' ? -1 : 1 }));
-    else if (act === 'expand' || act === 'close') this.dispatchEvent(new Event(act));
+    else if (act === 'expand' || act === 'close' || act === 'fav') this.dispatchEvent(new Event(act));
+    else if (act === 'subs') this.toggleSubsPanel();
   }
 
   buildAttempts(cands) {
@@ -540,4 +717,26 @@ export class Player extends EventTarget {
     store.setDevice('volume', this.video.volume);
     store.setDevice('muted', this.video.muted);
   }
+}
+
+// SRT og WebVTT → [{ s, e, text }] (sekunder)
+function parseSubs(raw) {
+  let text = String(raw || '');
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  text = text.replace(/\r\n?/g, '\n');
+  const TIME = /(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})\s*-->\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/;
+  const sec = (h, m, s, ms) => Number(h || 0) * 3600 + Number(m) * 60 + Number(s) + Number(ms.padEnd(3, '0')) / 1000;
+  const cues = [];
+  for (const block of text.split(/\n{2,}/)) {
+    const lines = block.split('\n');
+    const i = lines.findIndex((l) => TIME.test(l));
+    if (i < 0) continue;
+    const m = lines[i].match(TIME);
+    const body = lines.slice(i + 1).join('\n')
+      .replace(/\{\\[^}]*\}/g, '')
+      .replace(/<(?!\/?(i|b|u)>)[^>]+>/gi, '')
+      .trim();
+    if (body) cues.push({ s: sec(m[1], m[2], m[3], m[4]), e: sec(m[5], m[6], m[7], m[8]), text: body });
+  }
+  return cues.sort((a, b) => a.s - b.s);
 }

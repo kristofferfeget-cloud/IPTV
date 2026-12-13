@@ -32,6 +32,8 @@ Under Innstillinger finnes en tilkoblingstest. Den prøver kanallisten og en kan
 | `EPG_PAST_HOURS` | Timer bakover (standard 4). |
 | `USER_AGENT` | User-Agent mot leverandøren (standard VLC). |
 | `MAX_TRANSCODES` | Maks samtidige strømmer i kompatibilitetsmodus (standard 3). |
+| `OPENSUBTITLES_API_KEY` | Slår på «Finn tekst på nett» (OpenSubtitles.com). Lag en gratis konto og en API-nøkkel under *Consumers* på opensubtitles.com. |
+| `OPENSUBTITLES_USERNAME` / `OPENSUBTITLES_PASSWORD` | Valgfritt. Nedlastinger teller da mot kontoens egen dagskvote i stedet for den lille anonyme kvoten. |
 | `ALLOW_PRIVATE` | `1` tillater adresser på lokalt nett (sperret som standard). |
 
 Passord kan byttes i appen under Innstillinger. Da lagres et nytt passord (hash) på volumet, og det overstyrer `USERS`.
@@ -49,6 +51,11 @@ Passord kan byttes i appen under Innstillinger. Da lagres et nytt passord (hash)
 npm install
 npm start          # http://localhost:3000
 ```
+
+## Tekst og favoritter
+
+- **Tekst:** tekst-knappen i spilleren (eller T) viser innebygde spor, «Finn tekst på nett» og «Bruk fil fra PC-en» (.srt/.vtt). Søket bruker TMDB-ID-en fra leverandøren når den finnes, og ellers tittel og år, eller sesong og episode. Teksten kan forskyves i halvsekunder. Valget huskes per film og episode, og nedlastede tekster lagres i `DATA_DIR/subs`, så de bare hentes én gang. Under Innstillinger velger du språk, størrelse og om tekst skal hentes automatisk.
+- **Favoritter:** stjernen i spilleren, på plakater, i film- og seriedetaljer og ved kanaler. Alt samles under Favoritter i menyen.
 
 ## Kompatibilitetsmodus
 

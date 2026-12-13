@@ -4,7 +4,7 @@ import { store, sameProvider } from './store.js';
 import { loadLibrary, xtream } from './source.js';
 import { Epg } from './epg.js';
 import { Player } from './player.js';
-import { $, $$, esc, icon, brandMark, hm, debounce, logo, left, pct, dayLabel, matchParts, until, teamColor } from './util.js';
+import { $, $$, esc, icon, brandMark, hm, debounce, logo, left, pct, dayLabel, matchParts, until, teamColor, cleanTitle, LANG_NAMES } from './util.js';
 import * as home from './views/home.js';
 import * as live from './views/live.js';
 import * as guide from './views/guide.js';
@@ -12,6 +12,7 @@ import * as search from './views/search.js';
 import * as vod from './views/vod.js';
 import * as watch from './views/watch.js';
 import * as settings from './views/settings.js';
+import * as favorites from './views/favorites.js';
 import { renderLogin, renderProfiles } from './views/profiles.js';
 
 const root = $('#app');
@@ -131,6 +132,7 @@ function renderShell() {
         <a class="nav" href="#/guide" data-nav="guide">${icon('guide')}<span>TV-guide</span></a>
         ${hasMovies ? `<a class="nav" href="#/movies" data-nav="movies">${icon('film')}<span>Filmer</span></a>` : ''}
         ${hasSeries ? `<a class="nav" href="#/series" data-nav="series show">${icon('series')}<span>Serier</span></a>` : ''}
+        <a class="nav" href="#/favorites" data-nav="favorites">${icon('star')}<span>Favoritter</span></a>
         <span class="rail-flex"></span>
         <a class="nav" href="#/settings" data-nav="settings">${icon('settings')}<span>Innstillinger</span></a>
       </nav>
@@ -193,7 +195,7 @@ function tickClock() {
 
 // ---------- navigasjon ----------
 const views = {
-  home, live, guide, search, watch, settings,
+  home, live, guide, search, watch, settings, favorites,
   movies: vod.movies, series: vod.series, show: vod.show,
 };
 let current = null;
@@ -271,6 +273,7 @@ app.playChannel = (ch, list, { navigate = true } = {}) => {
   app.player.setInfo({ now });
   app.playing = { kind: 'live', id: ch.id, ch };
   store.pushRecent(ch.id);
+  afterPlay();
   app.emit('playing', app.playing);
   if (navigate && current?.name !== 'live') app.go(`#/live/${encodeURIComponent(ch.cat)}?ch=${encodeURIComponent(ch.id)}`);
   else placePlayer();
@@ -284,6 +287,7 @@ app.playMovie = (m) => {
     logoHtml: '', candidates: app.lib.movieCandidates(m, store.settings),
   });
   app.playing = { kind: 'movie', id: m.id, item: m };
+  afterPlay();
   app.emit('playing', app.playing);
   app.go('#/watch');
 };
@@ -296,9 +300,70 @@ app.playEpisode = (show, ep) => {
     logoHtml: '', candidates: app.lib.episodeCandidates(ep, store.settings),
   });
   app.playing = { kind: 'episode', id: ep.id, item: ep, show };
+  afterPlay();
   app.emit('playing', app.playing);
   app.go('#/watch');
 };
+
+// ---------- favoritt og tekst for det som spilles ----------
+function favTarget(pl) {
+  if (!pl) return null;
+  if (pl.kind === 'live') return { id: pl.ch.id, meta: { kind: 'channel', name: pl.ch.name, logo: pl.ch.logo } };
+  if (pl.kind === 'movie') return { id: pl.item.id, meta: { kind: 'movie', name: pl.item.name, poster: pl.item.poster, cat: pl.item.cat } };
+  if (pl.kind === 'episode') return { id: pl.show.id, meta: { kind: 'series', name: pl.show.name, poster: pl.show.poster, cat: pl.show.cat } };
+  return null;
+}
+app.favTarget = favTarget;
+
+// hva vi vet om filmen/episoden: TMDB-ID er mest presist, ellers tittel (+ år / sesong og episode)
+async function subsQuery(pl) {
+  if (pl.kind === 'movie') {
+    const m = pl.item;
+    const info = await app.lib.movieInfo(m);
+    const { title, year } = cleanTitle(info.o_name || info.name || m.name);
+    const y2 = cleanTitle(m.name).year;
+    return { title, year: year || y2 || Number(String(info.releasedate || '').slice(0, 4)) || 0, tmdbId: Number(info.tmdb_id || info.tmdb) || 0 };
+  }
+  const s = pl.show, ep = pl.item, info = s.info || {};
+  return { title: cleanTitle(s.name).title, season: ep.season, episode: ep.num, parentTmdbId: Number(info.tmdb || info.tmdb_id) || 0 };
+}
+async function searchSubs(pl = app.playing) {
+  if (!pl || pl.kind === 'live') return [];
+  return api.subsSearch({ ...(await subsQuery(pl)), langs: store.settings.subLangs });
+}
+
+// husket tekst for akkurat denne filmen/episoden, ellers automatisk hvis det er slått på
+async function autoSubs(pl) {
+  const p = app.player, id = pl.id;
+  if (!app.config.subtitles) return;
+  const saved = store.subChoice(id);
+  try {
+    if (saved?.fileId) {
+      const text = await api.subsDownload(saved.fileId);
+      if (app.playing?.id === id) p.setSubtitles(text, saved);
+      return;
+    }
+    if (!store.settings.subAuto) return;
+    const list = await searchSubs(pl);
+    const pick = list.find((r) => !r.machine) || list[0];
+    if (!pick || app.playing?.id !== id) return;
+    const text = await api.subsDownload(pick.fileId);
+    if (app.playing?.id !== id) return;
+    p.setSubtitles(text, { label: `${LANG_NAMES[pick.lang] || pick.lang} fra nettet`, fileId: pick.fileId, lang: pick.lang });
+    store.setSubChoice(id, p.subChoice());
+    app.toast(`Tekst: ${LANG_NAMES[pick.lang] || pick.lang}`);
+  } catch (err) {
+    if (store.settings.subAuto || saved) app.toast(err.message, 'error');
+  }
+}
+
+function afterPlay() {
+  const p = app.player, pl = app.playing;
+  p.searchEnabled = !!app.config.subtitles;
+  const t = favTarget(pl);
+  p.setFav(t && store.isFav(t.id));
+  if (pl && pl.kind !== 'live') autoSubs(pl);
+}
 
 function zap(dir) {
   const z = app.zap;
@@ -321,6 +386,20 @@ function refreshPlayerInfo() {
 
 function wirePlayer() {
   const p = app.player;
+  p.subtitleSearch = () => searchSubs();
+  p.subtitleDownload = (fileId) => api.subsDownload(fileId);
+  p.addEventListener('subchoice', (e) => { if (app.playing && app.playing.kind !== 'live') store.setSubChoice(app.playing.id, e.detail); });
+  p.addEventListener('fav', () => {
+    const t = favTarget(app.playing);
+    if (!t) return;
+    const on = store.toggleFav(t.id, t.meta);
+    app.toast(on ? `${t.meta.name} er lagt til i favoritter` : `${t.meta.name} er fjernet fra favoritter`);
+  });
+  store.onChange((w) => {
+    if (w !== 'favs') return;
+    const t = favTarget(app.playing);
+    p.setFav(t && store.isFav(t.id));
+  });
   p.accountStatus = async () => {
     const lib = app.lib;
     if (lib?.kind !== 'xtream') return null;
@@ -472,6 +551,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     if (closeModal()) return;
+    if (app.player && !app.player.r.panel.hidden) { app.player.closeSubsPanel(); return; }
     if (typing) { t.blur(); return; }
   }
   if (typing || modalEl || !app.player?.active || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -481,6 +561,7 @@ document.addEventListener('keydown', (e) => {
     case ' ': if (t.closest?.('button, a')) return; e.preventDefault(); p.toggle(); break;
     case 'f': case 'F': p.fullscreen(); break;
     case 'm': case 'M': p.toggleMute(); break;
+    case 't': case 'T': p.toggleSubsPanel(); break;
     case 'ArrowUp': if (onPlayerView && app.zap) { e.preventDefault(); zap(-1); } break;
     case 'ArrowDown': if (onPlayerView && app.zap) { e.preventDefault(); zap(1); } break;
     case 'PageUp': if (app.zap) { e.preventDefault(); zap(-1); } break;

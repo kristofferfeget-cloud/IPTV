@@ -95,6 +95,21 @@ export function matchParts(title, cat = '') {
   return { comp, home: m[0].trim(), away: m[1].trim() };
 }
 
+// «NO - Filmnavn (2023) 4K» → { title: 'Filmnavn', year: 2023 } for søk etter tekst
+const LANG_PREFIX = /^\s*(?:\|(?:[A-Z]{2,5})\||\[(?:[A-Z]{2,5})\]|(?:NO|NOR|EN|ENG|SE|SV|SWE|DK|DA|DAN|FI|FIN|DE|GER|UK|US|NL|FR|ES|IT|PL|TR|AR|MULTI|NORDIC)\s*[-:|])\s*/i;
+export function cleanTitle(raw) {
+  let t = String(raw || '');
+  let year = 0;
+  const y = t.match(/[([]((?:19|20)\d{2})[)\]]/) || t.match(/\s((?:19|20)\d{2})\s*$/);
+  if (y) { year = Number(y[1]); t = t.replace(y[0], ' '); }
+  t = t.replace(LANG_PREFIX, '')
+    .replace(/\b(4k|uhd|fhd|hd|sd|hevc|x26[45]|h26[45]|multi|subs?|dub|nordic|1080p|720p|2160p)\b/gi, ' ')
+    .replace(/[._]+/g, ' ').replace(/\s*[-|:]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  return { title: t, year };
+}
+
+export const LANG_NAMES = { no: 'Norsk', nb: 'Norsk', nn: 'Nynorsk', en: 'Engelsk', sv: 'Svensk', da: 'Dansk', fi: 'Finsk', de: 'Tysk', fr: 'Fransk', es: 'Spansk', it: 'Italiensk', nl: 'Nederlandsk', pl: 'Polsk', 'pt-br': 'Portugisisk (BR)', pt: 'Portugisisk', ar: 'Arabisk', tr: 'Tyrkisk' };
+
 // fast farge per lag (som draktfargen i en TV-grafikk)
 export function teamColor(name) {
   let h = 7;
@@ -171,6 +186,8 @@ const P = {
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   back: '<path d="M10 5 3 12l7 7M3 12h18"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  cc: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M10.5 10.3a2.3 2.3 0 1 0 0 3.4M17.5 10.3a2.3 2.3 0 1 0 0 3.4"/>',
+  upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/>',
 };
 export const icon = (name, cls = '') =>
   `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;

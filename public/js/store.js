@@ -9,8 +9,11 @@ const DEFAULT_SETTINGS = {
   source: 'auto',     // auto: via serveren, ellers direkte | server | direct
   epgOffset: 0,       // timer
   autoLine: true,     // bytt til en annen innlogging hos samme leverandør når linjen er opptatt
+  subLangs: ['no', 'en'], // foretrukne språk for undertekster, i rekkefølge
+  subAuto: false,     // hent tekst automatisk når en film/episode starter
+  subSize: 'm',       // s | m | l
 };
-const empty = () => ({ profiles: [], activeId: null, settings: { ...DEFAULT_SETTINGS }, fav: {}, recent: {}, resume: {} });
+const empty = () => ({ profiles: [], activeId: null, settings: { ...DEFAULT_SETTINGS }, fav: {}, favMeta: {}, recent: {}, resume: {}, subs: {} });
 
 let state = empty();
 let device = {};
@@ -46,6 +49,8 @@ export const store = {
   init(data) {
     const d = data || {};
     state = { ...empty(), ...d, settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) } };
+    state.favMeta ||= {};
+    state.subs ||= {};
     ready = true;
     dirty = false;
   },
@@ -93,13 +98,31 @@ export const store = {
 
   favs() { return state.fav[this.group] || state.fav[this.active?.id] || []; },
   isFav(id) { return this.favs().includes(id); },
-  toggleFav(id) {
+  // id-er: x… kanal, m… film, s… serie. meta (navn, bilde, type) lagres så favorittsiden
+  // kan vises uten å hente hele film- og seriekatalogen
+  toggleFav(id, meta) {
     const list = this.favs().slice();
     const i = list.indexOf(id);
-    if (i >= 0) list.splice(i, 1); else list.unshift(id);
-    state.fav[this.group] = list;
+    const g = this.group;
+    state.favMeta[g] ||= {};
+    if (i >= 0) { list.splice(i, 1); delete state.favMeta[g][id]; } else {
+      list.unshift(id);
+      if (meta) state.favMeta[g][id] = meta;
+    }
+    state.fav[g] = list;
     changed('favs');
     return i < 0;
+  },
+  favMeta(id) { return state.favMeta[this.group]?.[id] || null; },
+
+  // husket tekstvalg per film/episode: { fileId, lang, label, offset }
+  subChoice(id) { return state.subs[`${this.group}:${id}`] || null; },
+  setSubChoice(id, choice) {
+    const k = `${this.group}:${id}`;
+    if (choice) state.subs[k] = choice; else delete state.subs[k];
+    const keys = Object.keys(state.subs);
+    if (keys.length > 400) for (const old of keys.slice(0, keys.length - 400)) delete state.subs[old];
+    changed('subs');
   },
 
   recents() { return state.recent[this.group] || state.recent[this.active?.id] || []; },

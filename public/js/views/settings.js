@@ -3,7 +3,7 @@ import { api, streamUrl } from '../api.js';
 import { normalizeServer } from '../source.js';
 import { store } from '../store.js';
 import { profileForm } from './profiles.js';
-import { $, esc, icon, fullDay, hm, directUrl } from '../util.js';
+import { $, esc, icon, fullDay, hm, directUrl, LANG_NAMES } from '../util.js';
 
 export function mount(el, r, app) {
   const lib = app.lib;
@@ -67,6 +67,16 @@ export function mount(el, r, app) {
           <details class="adv"><summary>Direkte avspilling blir stoppet av nettleseren?</summary>
             <p class="set-help">Leverandørens videoservere bruker ofte vanlig http, som nettleseren stopper på en sikker side. I Chrome og Edge kan du tillate det for Sendetid: trykk på ikonet til venstre for adressen, velg <b>Nettstedsinnstillinger</b>, finn <b>Usikkert innhold</b> og velg <b>Tillat</b>. Last inn siden på nytt, og velg «Bare direkte» over. Dette virker bare hvis leverandøren tillater nettlesere, og ikke på mobil.</p>
           </details>
+        </section>
+
+        <section class="set-sec">
+          <header><h2>Tekst</h2><p>${app.config.subtitles ? 'Tekst til filmer og serier hentes fra OpenSubtitles.com. Hver tekst lagres på serveren, så samme episode bare lastes ned én gang.' : 'Søk etter tekst på nett er ikke slått på ennå (serveren mangler en OpenSubtitles-nøkkel). Egne .srt-filer kan du bruke uansett, via tekst-knappen i spilleren.'}</p></header>
+          <div class="set-row"><span><b>Språk</b><small>Trykk i den rekkefølgen du foretrekker dem. Det første språket brukes når tekst hentes automatisk.</small></span>
+            <div class="lang-picks">${['no', 'en', 'sv', 'da', 'fi', 'de', 'fr', 'es'].map((l) => { const i = (s().subLangs || []).indexOf(l); return `<button class="chip ${i >= 0 ? 'on' : ''}" data-lang="${l}" aria-pressed="${i >= 0}">${i >= 0 ? `<em>${i + 1}</em>` : ''}${LANG_NAMES[l]}</button>`; }).join('')}</div></div>
+          <label class="set-row"><span><b>Slå på tekst automatisk</b><small>Henter tekst på det første språket du har valgt når en film eller episode starter. Hver ny tekst bruker én nedlasting av dagskvoten hos OpenSubtitles.</small></span>
+            <input type="checkbox" class="switch" data-set="subAuto" ${s().subAuto ? 'checked' : ''} ${app.config.subtitles ? '' : 'disabled'}></label>
+          <label class="set-row"><span><b>Tekststørrelse</b></span>
+            <select data-set="subSize">${opt('subSize', 's', 'Liten')}${opt('subSize', 'm', 'Normal')}${opt('subSize', 'l', 'Stor')}</select></label>
         </section>
 
         <section class="set-sec">
@@ -168,6 +178,17 @@ export function mount(el, r, app) {
     }
     if (e.target.closest('#addP')) return openForm(null);
     if (e.target.closest('#runTest')) { runTest(e.target.closest('#runTest')); return; }
+    const lb = e.target.closest('[data-lang]');
+    if (lb) {
+      const list = (s().subLangs || []).slice();
+      const i = list.indexOf(lb.dataset.lang);
+      if (i >= 0) { if (list.length > 1) list.splice(i, 1); else return app.toast('Velg minst ett språk'); } else list.push(lb.dataset.lang);
+      store.set('subLangs', list);
+      const y = el.scrollTop;
+      draw();
+      el.scrollTop = y;
+      return;
+    }
     if (e.target.closest('#reloadEpg')) {
       app.toast('Henter TV-guiden på nytt');
       app.epg.schedCache.clear();

@@ -12,15 +12,21 @@ const reEsc = (x) => x.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
 // «Okkupert S01E02 - Tittel» → «Tittel»
 const epTitle = (title, show) => title.replace(new RegExp(`^${reEsc(show)}\\s*[-–:]?\\s*`, 'i'), '').replace(/^S\d+\s*E\d+\s*[-–:]?\s*/i, '') || title;
 
-function posterHtml(it, kind) {
+export const favMetaOf = (it, kind) => ({ kind: kind === 'movies' || kind === 'movie' ? 'movie' : 'series', name: it.name, poster: it.poster, cat: it.cat });
+
+export function posterHtml(it, kind) {
   const resume = kind === 'movies' ? store.resumeAt(it.id) : 0;
+  const fav = store.isFav(it.id);
   return `
-    <button class="poster" data-id="${esc(it.id)}">
-      <span class="poster-img">${it.poster ? `<img src="${esc(imgUrl(it.poster))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b></span>
-      <span class="poster-name">${esc(it.name)}</span>
+    <div class="poster" data-id="${esc(it.id)}">
+      <button class="poster-open" data-open="${esc(it.id)}">
+        <span class="poster-img">${it.poster ? `<img src="${esc(imgUrl(it.poster))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b></span>
+        <span class="poster-name">${esc(it.name)}</span>
+      </button>
       ${it.rating ? `<span class="poster-rating">${it.rating.toFixed(1)}</span>` : ''}
       ${resume ? '<span class="poster-resume" title="Påbegynt"></span>' : ''}
-    </button>`;
+      <button class="poster-fav ${fav ? 'on' : ''}" data-fav="${esc(it.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Fjern fra favoritter' : 'Legg til i favoritter'}" title="${fav ? 'Fjern fra favoritter' : 'Legg til i favoritter'}">${icon('star')}</button>
+    </div>`;
 }
 
 function mountGrid(el, r, app, kind) {
@@ -41,6 +47,8 @@ function mountGrid(el, r, app, kind) {
 
   function specials() {
     const out = [{ id: 'all', name: isMovies ? 'Alle filmer' : 'Alle serier', count: items().length }];
+    const favCount = items().filter((m) => store.isFav(m.id)).length;
+    if (favCount) out.push({ id: 'fav', name: 'Favoritter', count: favCount });
     if (isMovies) {
       const cont = items().filter((m) => store.resumeAt(m.id)).length;
       if (cont) out.push({ id: 'continue', name: 'Fortsett å se', count: cont });
@@ -74,9 +82,20 @@ function mountGrid(el, r, app, kind) {
     $('#vFilter', el).addEventListener('input', debounce((e) => { filter = e.target.value; drawGrid(); }, 150));
     $('#vSort', el).addEventListener('change', (e) => { sort = e.target.value; drawGrid(); });
     el.addEventListener('click', (e) => {
-      const p = e.target.closest('.poster[data-id]');
+      const fb = e.target.closest('[data-fav]');
+      if (fb) {
+        const it = items().find((x) => x.id === fb.dataset.fav);
+        if (!it) return;
+        const on = store.toggleFav(it.id, favMetaOf(it, kind));
+        fb.classList.toggle('on', on);
+        fb.setAttribute('aria-pressed', String(on));
+        app.toast(on ? `${it.name} er lagt til i favoritter` : `${it.name} er fjernet fra favoritter`);
+        drawCats();
+        return;
+      }
+      const p = e.target.closest('[data-open]');
       if (!p) return;
-      const it = items().find((x) => x.id === p.dataset.id);
+      const it = items().find((x) => x.id === p.dataset.open);
       if (!it) return;
       if (isMovies) openMovie(it, app); else app.go(`#/show/${encodeURIComponent(it.id)}`);
     });
@@ -95,6 +114,7 @@ function mountGrid(el, r, app, kind) {
   function drawGrid() {
     let l = items();
     if (cat === 'continue') l = l.filter((m) => store.resumeAt(m.id));
+    else if (cat === 'fav') l = l.filter((m) => store.isFav(m.id));
     else if (cat !== 'all') l = l.filter((m) => m.cat === cat);
     const f = tokens(filter);
     if (f.length) l = l.filter((m) => f.every((t) => m.nameN.includes(t)));
@@ -148,8 +168,9 @@ function mountGrid(el, r, app, kind) {
   };
 }
 
-async function openMovie(m, app) {
+export async function openMovie(m, app) {
   const resume = store.resumeAt(m.id);
+  const favBtn = () => { const on = store.isFav(m.id); return `<button class="btn ${on ? 'is-on' : ''}" data-act="fav" aria-pressed="${on}">${icon('star')}${on ? 'Favoritt' : 'Legg til favoritt'}</button>`; };
   const draw = (info = {}) => `
     <div class="movie-detail">
       <div class="md-poster">${m.poster || info.movie_image ? `<img src="${esc(imgUrl(info.movie_image || m.poster))}" alt="">` : ''}</div>
@@ -162,6 +183,7 @@ async function openMovie(m, app) {
         <div class="row-actions">
           <button class="btn btn-primary" data-act="play">${icon('play')}${resume ? `Fortsett fra ${clock(resume)}` : 'Spill av'}</button>
           ${resume ? '<button class="btn" data-act="restart">Spill fra start</button>' : ''}
+          ${favBtn()}
         </div>
       </div>
     </div>`;
@@ -171,6 +193,12 @@ async function openMovie(m, app) {
       box.addEventListener('click', (e) => {
         const b = e.target.closest('[data-act]');
         if (!b) return;
+        if (b.dataset.act === 'fav') {
+          const on = store.toggleFav(m.id, favMetaOf(m, 'movie'));
+          b.outerHTML = favBtn();
+          app.toast(on ? `${m.name} er lagt til i favoritter` : `${m.name} er fjernet fra favoritter`);
+          return;
+        }
         if (b.dataset.act === 'restart') store.setResume(m.id, 0);
         close();
         app.playMovie(m);
@@ -237,7 +265,10 @@ function mountShow(el, r, app) {
             <h1>${esc(s.name)}</h1>
             <p class="md-meta">${[s.year || info.releaseDate?.slice(0, 4), s.genre || info.genre, `${s.seasons.length} sesong${s.seasons.length === 1 ? '' : 'er'}`, s.rating ? `${s.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
             <p class="md-plot">${esc(s.plot || info.plot || '')}</p>
-            ${firstEp ? `<div class="row-actions"><button class="btn btn-primary" data-ep="${esc((resumeEp || firstEp).id)}">${icon('play')}${resumeEp ? `Fortsett sesong ${resumeEp.season}, episode ${resumeEp.num}` : 'Spill første episode'}</button></div>` : ''}
+            <div class="row-actions">
+              ${firstEp ? `<button class="btn btn-primary" data-ep="${esc((resumeEp || firstEp).id)}">${icon('play')}${resumeEp ? `Fortsett sesong ${resumeEp.season}, episode ${resumeEp.num}` : 'Spill første episode'}</button>` : ''}
+              <button class="btn ${store.isFav(s.id) ? 'is-on' : ''}" data-showfav aria-pressed="${store.isFav(s.id)}">${icon('star')}<span>${store.isFav(s.id) ? 'Favoritt' : 'Legg til favoritt'}</span></button>
+            </div>
           </div>
         </header>
         <div class="seasons" role="tablist" aria-label="Sesonger">
@@ -247,6 +278,15 @@ function mountShow(el, r, app) {
       </div>`;
     drawEpisodes();
     el.addEventListener('click', (e) => {
+      const fb = e.target.closest('[data-showfav]');
+      if (fb) {
+        const on = store.toggleFav(s.id, favMetaOf(s, 'series'));
+        fb.classList.toggle('is-on', on);
+        fb.setAttribute('aria-pressed', String(on));
+        fb.querySelector('span').textContent = on ? 'Favoritt' : 'Legg til favoritt';
+        app.toast(on ? `${s.name} er lagt til i favoritter` : `${s.name} er fjernet fra favoritter`);
+        return;
+      }
       const sb = e.target.closest('[data-season]');
       if (sb) { season = Number(sb.dataset.season); drawEpisodes(); return; }
       const eb = e.target.closest('[data-ep]');
