@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, height=1080">
-<title>Sendetid</title>
+<title>KJ TV</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0F1E24; color: #EDE6D6; font-family: "SamsungOne", "Samsung Sans", sans-serif; overflow: hidden; }
   .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
@@ -25,7 +25,7 @@
   <svg class="logo" viewBox="4 8 32 28" fill="none" stroke="#EDE6D6" stroke-width="2.6" stroke-linecap="round">
     <rect x="6" y="10" width="28" height="19" rx="5"/><path d="M15 34h10"/><circle cx="28" cy="15.5" r="3" fill="#FF4A3D" stroke="none"/>
   </svg>
-  <h1 id="title">Sendetid</h1>
+  <h1 id="title">KJ TV</h1>
   <p id="text">Kobler til …</p>
   <div class="dots" id="dots"><i></i><i></i><i></i></div>
   <button id="retry" class="hide">Prøv igjen</button>
@@ -47,7 +47,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function koble() {
-    $('title').textContent = 'Sendetid';
+    $('title').textContent = 'KJ TV';
     $('text').textContent = 'Kobler til …';
     $('dots').className = 'dots';
     $('retry').className = 'hide';
@@ -67,7 +67,7 @@
 
   function feil() {
     $('title').textContent = 'Får ikke kontakt';
-    $('text').textContent = 'TV-en når ikke Sendetid. Sjekk at TV-en er koblet til internett, og prøv igjen.';
+    $('text').textContent = 'TV-en når ikke KJ TV. Sjekk at TV-en er koblet til internett, og prøv igjen.';
     $('dots').className = 'dots hide';
     $('retry').className = '';
     $('retry').focus();

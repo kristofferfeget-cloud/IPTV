@@ -1,6 +1,6 @@
-# Sendetid på Samsung-TV
+# KJ TV på Samsung-TV
 
-Denne mappen er en liten Samsung-app (Tizen). Den åpner Sendetid-nettsiden i fullskjerm og sørger for at fjernkontrollens fargetaster, medietaster, kanal opp/ned og tallknapper går til Sendetid i stedet for til TV-en.
+Denne mappen er en liten Samsung-app (Tizen). Den åpner KJ TV-nettsiden i fullskjerm og sørger for at fjernkontrollens fargetaster, medietaster, kanal opp/ned og tallknapper går til KJ TV i stedet for til TV-en.
 
 Selve spilleren ligger fortsatt på nettsiden. Når nettsiden oppdateres, får TV-appen endringene automatisk. Du trenger bare å installere appen én gang.
 
@@ -54,13 +54,13 @@ Samsung-TV-er kjører bare apper som er signert med et Samsung-sertifikat som kj
 
     tizen package -t wgt -s sendetid
     sdb connect <TV-ens IP-adresse>
-    tizen install -n Sendetid.wgt -t <navnet på TV-en fra «sdb devices»>
+    tizen install -n "KJ TV.wgt" -t <navnet på TV-en fra «sdb devices»>
 
 `tizen` og `sdb` ligger i `tizen-studio/tools/ide/bin` og `tizen-studio/tools`. Står de ikke i stien din, skriver du hele stien.
 
-Sendetid ligger nå under Apps på TV-en. Hold OK inne på appen for å flytte den fremover i menyen.
+KJ TV ligger nå under Apps på TV-en. Hold OK inne på appen for å flytte den fremover i menyen.
 
-## Fjernkontrollen i Sendetid
+## Fjernkontrollen i KJ TV
 
 | Tast | Hva den gjør |
 | --- | --- |

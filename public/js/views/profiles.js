@@ -1,4 +1,4 @@
-// Innlogging (Kristoffer / Thomas) og oppsett av spillelister
+// Innlogging (hvem ser på?) og oppsett av spillelister
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { xtreamFromM3U, normalizeServer } from '../source.js';
@@ -7,14 +7,16 @@ import { $, esc, icon, brandMark } from '../util.js';
 // ---------- innlogging ----------
 export function renderLogin(root, app, done) {
   const names = app.config.users || [];
-  const slug = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, '')).toLowerCase();
-  let chosen = names.find((n) => n.toLowerCase() === slug) || null;
+  // adressen /pappa-hjemme går rett til «Pappa hjemme»
+  const slugOf = (n) => n.toLowerCase().trim().replace(/\s+/g, '-');
+  const slug = slugOf(decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, '')));
+  let chosen = names.find((n) => slugOf(n) === slug) || null;
 
   const draw = () => {
     root.innerHTML = `
       <div class="gate">
         <div class="gate-card">
-          <div class="gate-brand">${brandMark()}<span>Sendetid</span></div>
+          <div class="gate-brand">${brandMark()}<span>KJ TV</span></div>
           ${chosen ? `
             <form class="gate-form" id="loginForm" autocomplete="on">
               <div class="gate-who"><span class="who-av big">${esc(chosen.charAt(0))}</span><h1>Hei, ${esc(chosen)}</h1></div>
@@ -32,7 +34,7 @@ export function renderLogin(root, app, done) {
       </div>`;
     root.querySelectorAll('[data-user]').forEach((b) => b.addEventListener('click', () => {
       chosen = b.dataset.user;
-      history.replaceState(null, '', `/${chosen.toLowerCase()}${location.hash}`);
+      history.replaceState(null, '', `/${encodeURIComponent(slugOf(chosen))}${location.hash}`);
       draw();
     }));
     $('#other', root)?.addEventListener('click', () => { chosen = null; history.replaceState(null, '', `/${location.hash}`); draw(); });
@@ -136,7 +138,7 @@ export function renderProfiles(root, app, { first = false, edit = null } = {}) {
   root.innerHTML = `
     <div class="gate">
       <div class="gate-card wide">
-        <div class="gate-brand">${brandMark()}<span>Sendetid</span>${app.user ? `<span class="gate-user">${esc(app.user.name)}</span>` : ''}</div>
+        <div class="gate-brand">${brandMark()}<span>KJ TV</span>${app.user ? `<span class="gate-user">${esc(app.user.name)}</span>` : ''}</div>
         <h1 class="gate-q">${editing ? 'Endre spilleliste' : first ? 'Koble til IPTV-kontoen din' : 'Velg spilleliste'}</h1>
         ${first ? '<p class="gate-lead">Lim inn Xtream-innloggingen eller M3U-lenken du har fått fra leverandøren. Den lagres på kontoen din, så du slipper å gjøre det igjen på andre enheter.</p>' : ''}
         ${!editing && others.length ? `

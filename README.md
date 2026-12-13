@@ -1,4 +1,4 @@
-# Sendetid
+# KJ TV
 
 IPTV-spiller for nettleseren. Støtter **Xtream Codes** og **M3U-lenker**, med TV-guide (XMLTV), søk etter kamper og programmer i hele guiden, filmer og serier, og egen innlogging per person.
 
@@ -25,7 +25,8 @@ Under Innstillinger finnes en tilkoblingstest. Den prøver kanallisten og en kan
 
 | Variabel | Beskrivelse |
 |---|---|
-| `USERS` | Brukere og startpassord: `Kristoffer:passord1,Thomas:passord2`. Uten denne er appen åpen for alle (bare til lokal bruk). |
+| `USERS` | Brukere og startpassord: `Kristoffer:passord1,Thomas:passord2,Pappa hjemme:passord3`. Navn kan ha mellomrom; adressen blir da `/pappa-hjemme`. Uten denne er appen åpen for alle (bare til lokal bruk). |
+| `USERS_EXTRA` | Flere brukere i samme format. Kommer i tillegg til `USERS`, så du slipper å skrive den om. |
 | `SESSION_SECRET` | Tilfeldig streng for innloggingscookies. Lages automatisk og lagres på volumet hvis den mangler. |
 | `DATA_DIR` | Hvor brukerdata lagres. På Railway brukes volumet automatisk (`RAILWAY_VOLUME_MOUNT_PATH`). |
 | `EPG_DAYS` | Hvor mange dager frem guiden holdes i minnet (standard 3). |

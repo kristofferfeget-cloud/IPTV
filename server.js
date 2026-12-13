@@ -1,4 +1,4 @@
-// Sendetid – IPTV-spiller for nettleseren. Serveren er bare en tynn proxy:
+// KJ TV – IPTV-spiller for nettleseren. Serveren er bare en tynn proxy:
 // den henter fra leverandøren (som sjelden tillater nettleseren å gjøre det selv),
 // parser TV-guiden og sender strømmen videre.
 import http from 'node:http';
@@ -20,7 +20,9 @@ const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH |
 const AUTH_COOKIE = 'sendetid_auth';
 // versjon brukes av nettleseren til å oppdage at en ny utgave er lagt ut
 const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice(0, 12);
-const users = createUsers({ dataDir: DATA_DIR, usersEnv: process.env.USERS, secret: process.env.SESSION_SECRET });
+// USERS_EXTRA: flere brukere uten å måtte skrive om USERS (samme format)
+const usersEnv = [process.env.USERS, process.env.USERS_EXTRA].filter(Boolean).join(',');
+const users = createUsers({ dataDir: DATA_DIR, usersEnv, secret: process.env.SESSION_SECRET });
 epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 subs.setSubsDir(path.join(DATA_DIR, 'subs'));
 
@@ -298,7 +300,7 @@ const server = http.createServer(async (req, res) => {
 
 server.requestTimeout = 0; // live-strømmer varer lenge
 server.listen(PORT, () => {
-  console.log(`Sendetid kjører på http://localhost:${PORT}`);
+  console.log(`KJ TV kjører på http://localhost:${PORT}`);
   console.log(`  brukere: ${users.multi ? users.names().join(', ') : 'av (sett USERS før du legger den ut på nett)'}`);
   console.log(`  lagring: ${DATA_DIR}`);
   subs.selfCheck().catch((e) => console.log('  tekst (OpenSubtitles): sjekk feilet –', e.message));

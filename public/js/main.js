@@ -48,7 +48,7 @@ async function boot() {
   try {
     app.config = await api.config();
   } catch (err) {
-    root.innerHTML = `<div class="fatal">${brandMark()}<h1>Sendetid svarer ikke</h1><p>${esc(err.message)}</p><button class="btn btn-primary" onclick="location.reload()">Last inn på nytt</button></div>`;
+    root.innerHTML = `<div class="fatal">${brandMark()}<h1>KJ TV svarer ikke</h1><p>${esc(err.message)}</p><button class="btn btn-primary" onclick="location.reload()">Last inn på nytt</button></div>`;
     return;
   }
   if (app.config.multi && !app.config.user) return renderLogin(root, app, boot);
@@ -132,7 +132,7 @@ function renderShell() {
   root.innerHTML = `
     <div class="shell">
       <nav class="rail" aria-label="Hovedmeny">
-        <a class="brand" href="#/home" aria-label="Sendetid, til forsiden">${brandMark()}</a>
+        <a class="brand" href="#/home" aria-label="KJ TV, til forsiden">${brandMark()}</a>
         <a class="nav" href="#/home" data-nav="home">${icon('home')}<span>Hjem</span></a>
         <a class="nav" href="#/live" data-nav="live">${icon('live')}<span>Direkte</span></a>
         <a class="nav" href="#/guide" data-nav="guide">${icon('guide')}<span>TV-guide</span></a>
@@ -561,7 +561,7 @@ function watchForUpdates() {
     if (!playing) { await store.flush(); location.reload(); return; }
     const bar = document.createElement('div');
     bar.className = 'update-bar';
-    bar.innerHTML = `<span>Sendetid er oppdatert.</span><button class="btn btn-primary">Last inn på nytt</button>`;
+    bar.innerHTML = `<span>KJ TV er oppdatert.</span><button class="btn btn-primary">Last inn på nytt</button>`;
     bar.querySelector('button').onclick = async () => { await store.flush(); location.reload(); };
     (document.getElementById('app') || document.body).append(bar);
   };

@@ -18,7 +18,7 @@ async function req(method, path, body) {
       credentials: 'same-origin',
     });
   } catch {
-    throw new ApiError('Fikk ikke kontakt med Sendetid-serveren. Sjekk at den kjører.', 0);
+    throw new ApiError('Fikk ikke kontakt med KJ TV-serveren. Sjekk at den kjører.', 0);
   }
   if (res.status === 401 && !path.startsWith('/api/login')) onUnauthorized();
   const ct = res.headers.get('content-type') || '';
