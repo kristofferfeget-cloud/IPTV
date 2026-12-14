@@ -97,7 +97,19 @@ export class Player extends EventTarget {
     });
     el.addEventListener('dblclick', (e) => { if (!e.target.closest('.p-bottom, .p-top')) this.fullscreen(); });
     el.addEventListener('pointermove', () => this.poke());
-    el.addEventListener('pointerleave', () => { if (!this.video.paused) el.classList.add('is-idle'); });
+    el.addEventListener('pointerleave', () => { this.overBar = false; if (!this.video.paused) this.goIdle(); });
+    // Knappene skjules etter litt. Et klikk på en knapp gir den fokus, og det skal ikke holde
+    // knappene fremme for alltid. Bare tastatur/fjernkontroll gjør det (litt lenger).
+    el.addEventListener('pointerdown', () => { this.byPointer = true; }, true);
+    document.addEventListener('keydown', () => {
+      this.byPointer = false;
+      if (this.el.contains(document.activeElement)) this.poke();
+    }, true);
+    // musepeker som hviler over knapperaden: la den stå
+    el.querySelectorAll('.p-top, .p-bottom').forEach((bar) => {
+      bar.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.overBar = true; });
+      bar.addEventListener('pointerleave', () => { this.overBar = false; });
+    });
     this.r.vol.addEventListener('input', () => {
       this.video.volume = Number(this.r.vol.value);
       this.video.muted = this.video.volume === 0;
@@ -705,7 +717,19 @@ export class Player extends EventTarget {
   poke() {
     this.el.classList.remove('is-idle');
     clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(() => { if (!this.video.paused && !this.el.matches(':focus-within')) this.el.classList.add('is-idle'); }, 2800);
+    const keyFocus = !this.byPointer && this.el.contains(document.activeElement);
+    this.idleTimer = setTimeout(() => this.goIdle(), keyFocus ? 6000 : 2800);
+  }
+
+  goIdle() {
+    clearTimeout(this.idleTimer);
+    if (this.video.paused || this.el.classList.contains('panel-open')) return;
+    if (this.overBar) { this.idleTimer = setTimeout(() => this.goIdle(), 2800); return; }
+    // slipp fokus fra knappen som ble brukt, ellers blir knapperaden «hengende»
+    // (og på TV går piltastene da tilbake til å bytte kanal)
+    const a = document.activeElement;
+    if (a && this.el.contains(a) && a.matches('button, input[type="range"]')) a.blur();
+    this.el.classList.add('is-idle');
   }
 
   syncVolume() {
