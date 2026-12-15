@@ -15,6 +15,7 @@ import * as settings from './views/settings.js';
 import * as favorites from './views/favorites.js';
 import * as admin from './views/admin.js';
 import { startPresence } from './presence.js';
+import { setupNextUp } from './nextup.js';
 import { renderLogin, renderProfiles } from './views/profiles.js';
 import { isTvDevice, initTv, tvAfterRoute, tvOnPlaying, tvOnStopped, tvOnFailed } from './tv.js';
 
@@ -451,7 +452,7 @@ function wirePlayer() {
     if (pl.kind === 'live') app.go(`#/live/${encodeURIComponent(pl.ch.cat)}?ch=${encodeURIComponent(pl.id)}`);
     else app.go('#/watch');
   });
-  p.addEventListener('ended', () => { if (app.zap?.kind === 'episode') zap(1); });
+  setupNextUp(app); // neste episode: nedtelling når episoden er slutt
 }
 
 // ---------- felles: programdetaljer ----------

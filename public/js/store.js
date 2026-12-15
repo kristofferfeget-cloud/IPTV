@@ -12,7 +12,8 @@ const DEFAULT_SETTINGS = {
   subLangs: ['no', 'en'], // foretrukne språk for undertekster, i rekkefølge
   subAuto: false,     // hent tekst automatisk når en film/episode starter
   subSize: 'm',       // s | m | l
-  hideAdult: true,    // skjul XXX og voksent innhold i kanaler, filmer og serier
+  hideAdult: true,
+  autoNext: true,     // spill neste episode automatisk (etter 5 sekunders nedtelling)    // skjul XXX og voksent innhold i kanaler, filmer og serier
 };
 const empty = () => ({ profiles: [], activeId: null, settings: { ...DEFAULT_SETTINGS }, fav: {}, favMeta: {}, recent: {}, resume: {}, subs: {}, shows: {} });
 

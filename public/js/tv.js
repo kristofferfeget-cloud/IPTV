@@ -273,6 +273,7 @@ function back() {
   const p = app.player;
   if (document.querySelector('.tv-num')) { digits = ''; document.querySelector('.tv-num').remove(); return; }
   if (closePicker()) return;
+  if (app.nextUp?.counting()) { app.nextUp.cancel(); return; }
   if (p && !p.r.panel.hidden) { p.closeSubsPanel(); p.r.cc.focus(); return; }
   if (app.closeModal()) return;
   if (isFull()) {
