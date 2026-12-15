@@ -14,7 +14,7 @@ const DEFAULT_SETTINGS = {
   subSize: 'm',       // s | m | l
   hideAdult: true,    // skjul XXX og voksent innhold i kanaler, filmer og serier
 };
-const empty = () => ({ profiles: [], activeId: null, settings: { ...DEFAULT_SETTINGS }, fav: {}, favMeta: {}, recent: {}, resume: {}, subs: {} });
+const empty = () => ({ profiles: [], activeId: null, settings: { ...DEFAULT_SETTINGS }, fav: {}, favMeta: {}, recent: {}, resume: {}, subs: {}, shows: {} });
 
 let state = empty();
 let device = {};
@@ -41,13 +41,14 @@ const normalize = (d0) => {
   const s = { ...empty(), ...d, settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) } };
   s.favMeta ||= {};
   s.subs ||= {};
-  s.fav ||= {}; s.recent ||= {}; s.resume ||= {};
+  s.fav ||= {}; s.recent ||= {}; s.resume ||= {}; s.shows ||= {};
   return s;
 };
 const snapshot = () => ({
   favs: JSON.stringify([state.fav, state.favMeta]),
   recent: JSON.stringify(state.recent),
   resume: JSON.stringify(state.resume),
+  shows: JSON.stringify(state.shows),
   subs: JSON.stringify(state.subs),
   settings: JSON.stringify(state.settings),
   profiles: JSON.stringify([state.profiles, state.activeId]),
@@ -206,6 +207,19 @@ export const store = {
   },
 
   resumeAt(id) { return state.resume[`${this.group}:${id}`] || state.resume[`${this.active?.id}:${id}`] || 0; },
+  // siste episode som ble sett i en serie, og om den ble sett ferdig
+  showProgress(showId) { return state.shows[`${this.group}:${showId}`] || null; },
+  markShow(showId, epId, fin) {
+    const k = `${this.group}:${showId}`;
+    const cur = state.shows[k];
+    if (cur && cur.ep === epId && !!cur.fin === !!fin) return;
+    const at = Date.now();
+    apply('shows', () => {
+      state.shows[k] = { ep: epId, fin: !!fin, at };
+      const keys = Object.keys(state.shows);
+      if (keys.length > 300) keys.sort((a, b) => state.shows[a].at - state.shows[b].at).slice(0, keys.length - 300).forEach((x) => delete state.shows[x]);
+    });
+  },
   setResume(id, t) {
     const k = `${this.group}:${id}`;
     const v = Math.floor(t);

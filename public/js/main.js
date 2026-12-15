@@ -305,10 +305,17 @@ app.playMovie = (m) => {
 };
 
 app.playEpisode = (show, ep) => {
+  // går man videre fra en episode som nesten var ferdig (rulletekst), regnes den som sett
+  const prev = app.playing;
+  if (prev?.kind === 'episode' && prev.id !== ep.id) {
+    const v = app.player.video;
+    if (isFinite(v.duration) && v.duration > 0 && v.currentTime / v.duration > 0.8) store.setResume(prev.id, 0);
+  }
   const resume = store.resumeAt(ep.id);
   app.zap = { kind: 'episode', show, list: show.episodes };
+  store.markShow(show.id, ep.id, false);
   app.player.play({
-    kind: 'episode', live: false, id: ep.id, title: show.name, sub: `Sesong ${ep.season}, episode ${ep.num}: ${ep.title}`, resume,
+    kind: 'episode', live: false, id: ep.id, showId: show.id, title: show.name, sub: `Sesong ${ep.season}, episode ${ep.num}: ${ep.title}`, resume,
     logoHtml: '', candidates: app.lib.episodeCandidates(ep, store.settings),
   });
   app.playing = { kind: 'episode', id: ep.id, item: ep, show };
@@ -392,6 +399,8 @@ function zap(dir) {
   const list = z.list;
   const i = list.findIndex((x) => x.id === app.playing.id);
   if (i < 0 || list.length < 2) return;
+  // episoder: ikke start på nytt fra første episode etter den siste
+  if (z.kind === 'episode' && (i + dir < 0 || i + dir >= list.length)) return;
   const nx = list[(i + dir + list.length) % list.length];
   if (z.kind === 'live') app.playChannel(nx, list, { navigate: false });
   else if (z.kind === 'episode') app.playEpisode(z.show, nx);

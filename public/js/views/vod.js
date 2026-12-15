@@ -233,22 +233,44 @@ function mountShow(el, r, app) {
     }
     if (!alive) return;
     const info = s.info || {};
-    const started = s.episodes.filter((e) => store.resumeAt(e.id));
-    const resumeEp = started[started.length - 1] || null;
+    // «Fortsett»: siste episode som ble spilt (ikke den siste i rekkefølgen med en lagret posisjon).
+    // Ble den sett ferdig, foreslår vi neste episode.
     const firstEp = s.episodes[0];
-    season = (resumeEp || firstEp)?.season ?? s.seasons[0]?.n;
+    const secs = (str) => { const m = /^(\d+):(\d+):(\d+)$/.exec(str || ''); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : 0; };
+    const started = (e) => {
+      const t = store.resumeAt(e.id), d = secs(e.duration);
+      return t > 0 && !(d && d - t < Math.max(120, d * 0.07));
+    };
+    let target = firstEp, label = 'Spill første episode';
+    const prog = store.showProgress(s.id);
+    const pi = prog ? s.episodes.findIndex((e) => e.id === prog.ep) : -1;
+    if (pi >= 0 && !prog.fin) {
+      target = s.episodes[pi];
+      label = `Fortsett sesong ${target.season}, episode ${target.num}`;
+    } else if (pi >= 0 && s.episodes[pi + 1]) {
+      target = s.episodes[pi + 1];
+      label = `Neste: sesong ${target.season}, episode ${target.num}`;
+    } else if (pi >= 0) {
+      label = 'Se serien fra starten';
+    } else {
+      // sett før denne endringen: bruk den siste påbegynte episoden
+      const old = s.episodes.filter(started);
+      if (old.length) { target = old[old.length - 1]; label = `Fortsett sesong ${target.season}, episode ${target.num}`; }
+    }
+    season = target?.season ?? s.seasons[0]?.n;
 
     const drawEpisodes = () => {
       const se = s.seasons.find((x) => x.n === season) || s.seasons[0];
       $('#eps', el).innerHTML = (se?.episodes || []).map((e) => {
         const playing = app.playing?.id === e.id;
-        const res = store.resumeAt(e.id);
+        const res = started(e);
+        const isNext = target && e.id === target.id && firstEp && target.id !== firstEp.id;
         return `
           <li>
-            <button class="ep ${playing ? 'playing' : ''}" data-ep="${esc(e.id)}">
+            <button class="ep ${playing ? 'playing' : ''} ${isNext ? 'is-next' : ''}" data-ep="${esc(e.id)}">
               <span class="ep-num">${e.num}</span>
               <span class="ep-main"><b>${esc(epTitle(e.title, s.name))}</b>${e.plot ? `<span>${esc(e.plot)}</span>` : ''}</span>
-              <span class="ep-dur">${res ? 'Påbegynt' : esc(e.duration?.replace(/^00:(\d+):\d+$/, (_, m) => `${Number(m)} min`) || '')}</span>
+              <span class="ep-dur">${isNext ? esc(label.split(':')[0].startsWith('Neste') ? 'Neste' : 'Fortsett her') : res ? 'Påbegynt' : esc(e.duration?.replace(/^00:(\d+):\d+$/, (_, m) => `${Number(m)} min`) || '')}</span>
               ${icon('play')}
             </button>
           </li>`;
@@ -266,7 +288,7 @@ function mountShow(el, r, app) {
             <p class="md-meta">${[s.year || info.releaseDate?.slice(0, 4), s.genre || info.genre, `${s.seasons.length} sesong${s.seasons.length === 1 ? '' : 'er'}`, s.rating ? `${s.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
             <p class="md-plot">${esc(s.plot || info.plot || '')}</p>
             <div class="row-actions">
-              ${firstEp ? `<button class="btn btn-primary" data-ep="${esc((resumeEp || firstEp).id)}">${icon('play')}${resumeEp ? `Fortsett sesong ${resumeEp.season}, episode ${resumeEp.num}` : 'Spill første episode'}</button>` : ''}
+              ${firstEp ? `<button class="btn btn-primary" data-ep="${esc(target.id)}">${icon('play')}${esc(label)}</button>` : ''}
               <button class="btn ${store.isFav(s.id) ? 'is-on' : ''}" data-showfav aria-pressed="${store.isFav(s.id)}">${icon('star')}<span>${store.isFav(s.id) ? 'Favoritt' : 'Legg til favoritt'}</span></button>
             </div>
           </div>

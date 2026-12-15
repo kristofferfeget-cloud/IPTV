@@ -676,6 +676,7 @@ export class Player extends EventTarget {
   onEnded() {
     if (this.item?.live) { if (this.retries < 3) this.reconnect(); return; }
     if (this.item) store.setResume(this.item.id, 0);
+    if (this.item?.showId) store.markShow(this.item.showId, this.item.id, true);
     this.dispatchEvent(new Event('ended'));
   }
 
@@ -700,8 +701,10 @@ export class Player extends EventTarget {
     const now = Date.now();
     if (!this.lastSave || now - this.lastSave > 10_000) {
       this.lastSave = now;
-      if (d - v.currentTime > 60) store.setResume(this.item.id, v.currentTime);
-      else store.setResume(this.item.id, 0);
+      // rulletekst teller som ferdig sett: siste 7 % (minst 2 minutter)
+      const done = d - v.currentTime < Math.max(120, d * 0.07);
+      store.setResume(this.item.id, done ? 0 : v.currentTime);
+      if (this.item.showId && done) store.markShow(this.item.showId, this.item.id, true);
     }
   }
 
