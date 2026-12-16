@@ -274,6 +274,7 @@ function back() {
   if (document.querySelector('.tv-num')) { digits = ''; document.querySelector('.tv-num').remove(); return; }
   if (closePicker()) return;
   if (app.nextUp?.counting()) { app.nextUp.cancel(); return; }
+  if (app.intro?.visible() && document.activeElement?.classList.contains('p-skip')) { app.intro.hide(); return; }
   if (p && !p.r.panel.hidden) { p.closeSubsPanel(); p.r.cc.focus(); return; }
   if (app.closeModal()) return;
   if (isFull()) {

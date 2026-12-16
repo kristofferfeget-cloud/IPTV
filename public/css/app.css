@@ -767,6 +767,14 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
 @media (prefers-reduced-motion: reduce) { .pn-card { animation: none; } }
 @media (max-width: 760px) { .p-next { right: 12px; bottom: 64px; max-width: calc(100% - 24px); } .pn-card { width: auto; } }
 
+/* ---------- hopp over intro ---------- */
+.p-skip { position: absolute; right: 24px; bottom: 86px; z-index: 6; background: rgba(237, 230, 214, .95); color: #0F1E24; border-color: transparent; font-weight: 680; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); animation: pn-in .25s ease-out; }
+.p-skip[hidden] { display: none; }
+.p-skip:hover { background: #fff; }
+.player.is-idle .p-skip { bottom: 28px; }
+.player.docked .p-skip { right: 8px; bottom: 46px; padding: 6px 10px; font-size: 13px; }
+@media (max-width: 760px) { .p-skip { right: 12px; bottom: 64px; } }
+
 /* ---------- admin ---------- */
 .admin { padding: 8px 28px 60px; display: grid; gap: 34px; align-content: start; max-width: 1320px; }
 .adm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }

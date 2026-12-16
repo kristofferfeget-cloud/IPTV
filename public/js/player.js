@@ -731,7 +731,7 @@ export class Player extends EventTarget {
     // slipp fokus fra knappen som ble brukt, ellers blir knapperaden «hengende»
     // (og på TV går piltastene da tilbake til å bytte kanal)
     const a = document.activeElement;
-    if (a && this.el.contains(a) && a.matches('button, input[type="range"]') && !a.closest('.p-next')) a.blur();
+    if (a && this.el.contains(a) && a.matches('button, input[type="range"]') && !a.closest('.p-next, .p-skip')) a.blur();
     this.el.classList.add('is-idle');
   }
 

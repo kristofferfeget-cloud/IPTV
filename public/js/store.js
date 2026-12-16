@@ -13,7 +13,8 @@ const DEFAULT_SETTINGS = {
   subAuto: false,     // hent tekst automatisk når en film/episode starter
   subSize: 'm',       // s | m | l
   hideAdult: true,
-  autoNext: true,     // spill neste episode automatisk (etter 5 sekunders nedtelling)    // skjul XXX og voksent innhold i kanaler, filmer og serier
+  autoNext: true,     // spill neste episode automatisk (etter 5 sekunders nedtelling)
+  autoSkipIntro: false, // hopp over introen i serier av seg selv    // skjul XXX og voksent innhold i kanaler, filmer og serier
 };
 const empty = () => ({ profiles: [], activeId: null, settings: { ...DEFAULT_SETTINGS }, fav: {}, favMeta: {}, recent: {}, resume: {}, subs: {}, shows: {} });
 

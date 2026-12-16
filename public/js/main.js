@@ -16,6 +16,7 @@ import * as favorites from './views/favorites.js';
 import * as admin from './views/admin.js';
 import { startPresence } from './presence.js';
 import { setupNextUp } from './nextup.js';
+import { setupIntro } from './intro.js';
 import { renderLogin, renderProfiles } from './views/profiles.js';
 import { isTvDevice, initTv, tvAfterRoute, tvOnPlaying, tvOnStopped, tvOnFailed } from './tv.js';
 
@@ -453,6 +454,7 @@ function wirePlayer() {
     else app.go('#/watch');
   });
   setupNextUp(app); // neste episode: nedtelling når episoden er slutt
+  setupIntro(app);  // «Hopp over intro» i serier
 }
 
 // ---------- felles: programdetaljer ----------

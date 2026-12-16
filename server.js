@@ -15,6 +15,7 @@ import { createUsers, userKey } from './lib/users.js';
 import * as subs from './lib/subs.js';
 import * as admin from './lib/admin.js';
 import { createLinks } from './lib/links.js';
+import * as intro from './lib/intro.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -33,6 +34,7 @@ const links = createLinks(DATA_DIR);
 const nameOf = (key) => users.get(key)?.name || key;
 epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 subs.setSubsDir(path.join(DATA_DIR, 'subs'));
+intro.setIntroDir(path.join(DATA_DIR, 'intro'));
 
 const PUBLIC = path.join(__dirname, 'public');
 const VENDOR = {
@@ -144,6 +146,22 @@ const routes = {
     const body = await readJson(req, 10_000);
     admin.report(req.user, nameOf(req.user), body || {}, req.headers['user-agent'] || '', clientIp(req));
     send(req, res, 200, { ok: true });
+  },
+  // intro i serier: hent kjent intro, send fingeravtrykk, eller meld fra om en intro spilleren fant
+  'GET /api/intro': async (req, res) => {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const [g, s, se, ep] = ['g', 's', 'season', 'ep'].map((k) => String(q.get(k) || '').slice(0, 120));
+    if (!g || !s || !ep) throw new HttpError(400, 'Mangler serie eller episode');
+    send(req, res, 200, intro.get(g, s, se, ep));
+  },
+  'POST /api/intro': async (req, res) => {
+    const b = await readJson(req, 300_000);
+    const [g, s, se, ep] = [b.g, b.s, b.season, b.ep].map((v) => String(v ?? '').slice(0, 120));
+    if (!g || !s || !ep) throw new HttpError(400, 'Mangler serie eller episode');
+    if (b.found) { intro.addFound(g, s, se, ep, b.found.start, b.found.end); return send(req, res, 200, { ok: true }); }
+    const found = intro.addFingerprint(g, s, se, ep, b.fp);
+    if (found) console.log(`[intro] fant intro ${found.start}–${found.end} s`);
+    send(req, res, 200, { intro: found ? { start: found.start, end: found.end } : null });
   },
   'GET /api/admin/links': async (req, res) => {
     if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');

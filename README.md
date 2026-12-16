@@ -71,6 +71,12 @@ Brukerne i `ADMIN_USERS` får «Admin» i menyen. Der ser du for hver linje hvor
 
 På adminsiden kan du også legge en linje inn hos en bruker (så ingen må skrive inn brukernavn og passord på TV-en), og lage innloggingslenker. En lenke som `/inn/k7m2p9` logger rett inn på brukeren uten passord og åpner i TV-modus. Åpne den én gang på TV-en og legg siden til på Hjem-skjermen. Lenkene lagres i `DATA_DIR/links.json` og kan slettes når som helst.
 
+## Hopp over intro
+
+Spilleren lytter på lyden de første 10 minuttene av en episode og lager et lite lydfingeravtrykk (ingen lyd lagres). Serveren sammenligner episoder i samme sesong, og et felles stykke på 15 sekunder til 3 minutter regnes som introen. Når introen er kjent i én episode, kjenner spilleren den igjen i nye episoder mens de spilles. Da vises «Hopp over intro», eller den hoppes over av seg selv hvis det er slått på under Innstillinger. Introene deles mellom alle brukere med samme leverandør og lagres i `DATA_DIR/intro/`.
+
+Lytting virker i Chrome, Edge, Samsung- og LG-TV-er. Safari og Firefox bidrar ikke med fingeravtrykk, men får knappen når introen er kjent.
+
 ## Voksent innhold
 
 «Skjul voksent innhold» under Innstillinger er på som standard. Kanaler, filmer og serier i kategorier med ord som XXX, porn, adult, 18+ eller voksen skjules, i tillegg til titler leverandøren har merket som voksne og noen kjente pornokanaler. Valget gjelder per bruker, på alle skjermer.

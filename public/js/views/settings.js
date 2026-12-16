@@ -67,6 +67,8 @@ export function mount(el, r, app) {
           <header><h2>Avspilling</h2></header>
           <label class="set-row"><span><b>Spill neste episode automatisk</b><small>Når en episode er slutt, vises «Starter snart …» med nedtelling i 5 sekunder før neste episode starter.</small></span>
             <input type="checkbox" class="switch" data-set="autoNext" ${s().autoNext !== false ? 'checked' : ''}></label>
+          <label class="set-row"><span><b>Hopp over intro automatisk</b><small>Når introen i en serie er kjent, hoppes den over uten at du trykker «Hopp over intro».</small></span>
+            <input type="checkbox" class="switch" data-set="autoSkipIntro" ${s().autoSkipIntro ? 'checked' : ''}></label>
           <label class="set-row"><span><b>Strømformat</b><small>Hvis en kanal hakker eller ikke starter, prøv det andre formatet.</small></span>
             <select data-set="format">${opt('format', 'auto', 'Automatisk')}${opt('format', 'ts', 'MPEG-TS først')}${opt('format', 'hls', 'HLS først')}</select></label>
           ${app.config.transcode ? `

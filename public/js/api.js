@@ -44,6 +44,8 @@ export const api = {
   diag: (payload) => req('POST', '/api/diag/log', payload).catch(() => {}),
   now: (payload) => req('POST', '/api/me/now', payload).catch(() => {}),
   adminStatus: () => req('GET', '/api/admin/status'),
+  introGet: (g, s, season, ep) => req('GET', `/api/intro?g=${encodeURIComponent(g)}&s=${encodeURIComponent(s)}&season=${encodeURIComponent(season)}&ep=${encodeURIComponent(ep)}`),
+  introSend: (body) => req('POST', '/api/intro', body),
   adminLinks: () => req('GET', '/api/admin/links'),
   adminLinkCreate: (user, label, tv) => req('POST', '/api/admin/links', { user, label, tv }),
   adminLinkRemove: (code) => req('POST', '/api/admin/links', { remove: code }),
