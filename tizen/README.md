@@ -25,46 +25,42 @@ Du trenger en PC på samme nettverk som TV-en. Det tar 20–30 minutter første 
 
 Skriv ned TV-ens IP-adresse: Innstillinger → Generelt → Nettverk → Nettverksstatus → IP-innstillinger.
 
-### 2. Installer Tizen Studio på PC-en
+### 2. Installer verktøyene i VS Code
 
-1. Last ned **Tizen Studio med CLI** fra developer.samsung.com (søk etter «Tizen Studio»).
-2. Åpne **Package Manager** og installer
-   - under *Main SDK*: **Tizen SDK tools**
-   - under *Extension SDK*: **Samsung Certificate Extension** og **TV Extensions** (nyeste versjon).
+Tizen Studio er avviklet. Samsung bruker nå utvidelser til Visual Studio Code.
 
-### 3. Koble til TV-en
+1. Installer Visual Studio Code fra code.visualstudio.com.
+2. Åpne Extensions (Ctrl+Shift+X), søk etter «Tizen TV» og installer den fra utgiveren «samsungtvsdk». Utvidelsen «Tizen Extension» følger med automatisk.
+3. Når Tizen Extension spør om Tizen Baseline SDK, sier du ja til å installere den (standardmappe er fint).
+4. Åpne Tizen-ikonet i venstre kant, velg «Packages» og deretter «Advanced». Installer nyeste **TV Extension** og **Samsung Certificate Extension**.
 
-1. Åpne **Device Manager** i Tizen Studio.
-2. Velg **Remote Device Manager** → **+**, skriv inn TV-ens IP-adresse (port 26101) og slå på tilkoblingen.
+### 3. Lag et Samsung-sertifikat
 
-TV-en skal nå stå i listen.
+1. Tizen-panelet → ACTIONS → **Create Certificate**.
+2. Gi profilen et navn, for eksempel `kjtv`, og velg **Create Samsung Certificate**.
+3. Fyll inn navn under «Author Details». Under «Distributor Details» velger du privilegienivået **Public**.
+4. Huk av for TV-ens DUID (den dukker opp når TV-en er koblet til, se steg 4; lag gjerne sertifikatet etter det).
+5. Trykk **Create** og logg inn med Samsung-kontoen din.
 
-### 4. Lag et Samsung-sertifikat
+### 4. Koble til TV-en
 
-Samsung-TV-er kjører bare apper som er signert med et Samsung-sertifikat som kjenner akkurat din TV.
+1. Tizen-panelet → ACTIONS → **Connect Device**.
+2. Velg **+ Create Custom Connection**, skriv et navn, TV-ens IP-adresse og port **26101**, og trykk **Add**.
+3. Velg TV-en og trykk **Connect**.
 
-1. Åpne **Certificate Manager** i Tizen Studio og trykk **+**.
-2. Velg **Samsung**, deretter **TV**, og gi profilen et navn, for eksempel `kjtv`.
-3. Lag et nytt forfattersertifikat (Author) og logg inn med Samsung-kontoen din når du blir spurt.
-4. Ved distributørsertifikatet (Distributor) beholder du standardvalgene. Pass på at TV-en din står i listen over enheter (DUID). Er TV-en koblet til i steg 3, legges den til automatisk.
+### 5. Installer appen
 
-### 5. Bygg og installer appen
+1. File → Open Folder… og velg denne `tizen`-mappen.
+2. Tizen-panelet → ACTIONS → **Run Project**. Appen pakkes med sertifikatet ditt, installeres og startes på TV-en.
 
-Åpne et terminalvindu i denne `tizen`-mappen og kjør (bytt ut navnet på profilen hvis du kalte den noe annet enn `kjtv`):
+Finner ikke VS Code prosjektet, lager du et nytt webprosjekt med veiviseren (Web → tv-samsung → Basic Empty), kopierer `config.xml`, `index.html` og `icon.png` herfra inn i det nye prosjektet (erstatt filene som er der), og kjører **Run Project** på det.
+
+**Med kommandolinjen i stedet:** Tizen Baseline SDK har med `tizen` og `sdb`:
 
     tizen package -t wgt -s kjtv -- .
     sdb connect <TV-ens IP-adresse>
     sdb devices
     tizen install -n "<filen som slutter på .wgt>" -t <navnet på TV-en fra sdb devices>
-
-Første kommando lager en `.wgt`-fil i mappen. Den heter typisk `KJ TV.wgt`.
-
-På Windows ligger programmene her, hvis kommandoene ikke blir funnet:
-
-    C:\tizen-studio\tools\ide\bin\tizen.bat
-    C:\tizen-studio\tools\sdb.exe
-
-På Mac og Linux ligger de i `~/tizen-studio/tools/ide/bin/tizen` og `~/tizen-studio/tools/sdb`.
 
 KJ TV ligger nå under Apps på TV-en. Hold OK inne på appen for å flytte den fremover i menyen.
 
@@ -89,6 +85,6 @@ KJ TV ligger nå under Apps på TV-en. Hold OK inne på appen for å flytte den 
 ## Hvis noe ikke virker
 
 - **«Får ikke kontakt»** når appen starter: TV-en når ikke nettsiden. Sjekk nettverket og trykk Prøv igjen.
-- **Installasjonen feiler med sertifikatfeil**: TV-en mangler i distributørsertifikatet. Lag sertifikatet på nytt mens TV-en er koblet til i Device Manager.
+- **Installasjonen feiler med sertifikatfeil**: TV-en mangler i distributørsertifikatet. Lag sertifikatet på nytt mens TV-en er koblet til (Connect Device), og huk av for TV-en.
 - **Appen er borte eller vil ikke starte**, for eksempel etter en programvareoppdatering på TV-en: kjør steg 5 på nytt.
 - **Nytt domene**: Flytter du nettsiden, endrer du `ADRESSE` øverst i `index.html` og installerer appen på nytt.
