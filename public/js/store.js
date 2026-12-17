@@ -25,6 +25,7 @@ device = { volume: 1, muted: false, ...device };
 
 // Alle Xtream-innlogginger hos samme leverandør deler favoritter, sist sett og «fortsett å se»
 const hostOf = (s) => { try { return new URL(/^https?:\/\//i.test(s) ? s : `http://${s}`).host.toLowerCase(); } catch { return String(s || ''); } };
+let gmemo = null, fmemo = null;
 const groupKey = (p) => (p ? (p.kind === 'xtream' ? `x:${hostOf(p.server)}` : p.id) : 'none');
 export const sameProvider = (a, b) => a && b && a.kind === 'xtream' && b.kind === 'xtream' && hostOf(a.server) === hostOf(b.server);
 
@@ -135,7 +136,27 @@ export const store = {
     const id = state.profiles.some((p) => p.id === device.activeProfile) ? device.activeProfile : state.activeId;
     return state.profiles.find((p) => p.id === id) || null;
   },
-  get group() { return groupKey(this.active); },
+  // husket: kalles for hver film når lister tegnes, og groupKey tolker leverandøradressen
+  get group() {
+    const p = this.active;
+    if (!gmemo || gmemo.p !== p || gmemo.server !== p?.server || gmemo.kind !== p?.kind) gmemo = { p, server: p?.server, kind: p?.kind, key: groupKey(p) };
+    return gmemo.key;
+  },
+  // id-ene som er favoritter / påbegynt i aktiv leverandør, som Set (raskt å slå opp i store lister)
+  favSet() {
+    const f = this.favs();
+    if (!fmemo || fmemo.f !== f) fmemo = { f, set: new Set(f) };
+    return fmemo.set;
+  },
+  resumeIds() {
+    const out = new Set();
+    const pre = [`${this.group}:`, `${this.active?.id}:`];
+    for (const k of Object.keys(state.resume)) {
+      if (!state.resume[k]) continue;
+      for (const p of pre) if (k.startsWith(p)) out.add(k.slice(p.length));
+    }
+    return out;
+  },
   addProfile(p) {
     const profile = { id: crypto.randomUUID?.() || String(Date.now()), createdAt: Date.now(), ...p };
     this.setDevice('activeProfile', profile.id);
@@ -171,7 +192,7 @@ export const store = {
   },
 
   favs() { return state.fav[this.group] || state.fav[this.active?.id] || []; },
-  isFav(id) { return this.favs().includes(id); },
+  isFav(id) { return this.favSet().has(id); },
   // id-er: x… kanal, m… film, s… serie. meta (navn, bilde, type) lagres så favorittsiden
   // kan vises uten å hente hele film- og seriekatalogen
   toggleFav(id, meta) {

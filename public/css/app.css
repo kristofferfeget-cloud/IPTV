@@ -452,6 +452,22 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
 .player.is-live .p-fill { background: var(--live); }
 .p-seek { position: absolute; inset: -8px 0; width: 100%; height: 20px; opacity: 0; cursor: pointer; margin: 0; }
 .player.is-live .p-seek { display: none; }
+.p-track { transition: height .15s ease-out; }
+.p-knob {
+  position: absolute; top: 50%; left: var(--pos, 0%); width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border-radius: 50%; background: #fff; opacity: 0; -webkit-transform: scale(.5); transform: scale(.5);
+  transition: opacity .15s, transform .15s; pointer-events: none;
+}
+.p-bubble {
+  position: absolute; bottom: 24px; left: 50%; -webkit-transform: translateX(-50%); transform: translateX(-50%);
+  white-space: pre; padding: 5px 10px 6px; border-radius: 8px; background: rgba(10, 22, 27, .94); border: 1px solid rgba(255, 255, 255, .16);
+  color: #fff; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s;
+}
+/* tidslinjen er valgt med fjernkontrollen eller man spoler: gjør den tydelig */
+.p-track:focus-within, .player.is-scrubbing .p-track { height: 8px; border-radius: 4px; }
+.p-track:focus-within .p-knob, .player.is-scrubbing .p-knob { opacity: 1; -webkit-transform: none; transform: none; background: var(--amber); box-shadow: 0 0 0 5px rgba(255, 181, 71, .28); }
+.p-track:focus-within .p-bubble, .player.is-scrubbing .p-bubble { opacity: 1; }
+.player.is-live .p-knob, .player.is-live .p-bubble { display: none; }
 .p-ctrls { display: flex; align-items: center; gap: 4px; }
 .p-pp .ico { width: 24px; height: 24px; }
 .p-vol { display: flex; align-items: center; }
@@ -972,6 +988,9 @@ html.tv, html.tv body { overflow: hidden; }
 .player.tvfull .p-sub { font-size: 17px; }
 .player.tvfull .p-logo .logo { width: 60px; height: 60px; }
 .player.tvfull .p-prog { font-size: 16px; }
+.player.tvfull .p-track:focus-within, .player.tvfull.is-scrubbing .p-track { height: 10px; }
+.player.tvfull .p-knob { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+.player.tvfull .p-bubble { bottom: 30px; font-size: 19px; padding: 6px 13px 7px; }
 .player.tvfull .icon-btn { width: 50px; height: 50px; }
 .player.tvfull .icon-btn .ico { width: 26px; height: 26px; }
 .player.tvfull .p-live, .player.tvfull .p-tech { font-size: 15px; }

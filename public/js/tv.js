@@ -57,22 +57,26 @@ function rowFor(el) {
   const row = el.closest('label.set-row');
   return row && row.querySelectorAll(ROW_CTRL).length === 1 ? row : null;
 }
-function focusables(scope) {
+// alle elementer man kan stå på, med plassering (uten å sjekke stil – det er tregt i lange lister)
+function candidates(scope) {
   const out = [];
   for (const el of scope.querySelectorAll(FOCUSABLE + ', label.set-row')) {
     if (el.matches('label.set-row')) {
       if (!rowFor(el)) continue;
       if (el.tabIndex < 0) el.tabIndex = 0;
     } else if (el.matches(ROW_CTRL) && rowFor(el)) continue;
-    if (el.closest('[hidden]')) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) continue;
-    const cs = getComputedStyle(el);
-    if (cs.visibility === 'hidden' || cs.display === 'none') continue;
-    out.push(el);
+    out.push({ el, r });
   }
   return out;
 }
+function visible(el) {
+  if (el.closest('[hidden]')) return false;
+  const cs = getComputedStyle(el);
+  return cs.visibility !== 'hidden' && cs.display !== 'none';
+}
+function focusables(scope) { return candidates(scope).filter((c) => visible(c.el)).map((c) => c.el); }
 
 function scope() {
   return document.querySelector('.tv-picker')
@@ -89,19 +93,18 @@ function move(dir, from) {
   const sc = scope();
   const at = from || document.activeElement;
   const cur = at && at !== document.body && sc.contains(at) ? at : null;
-  const list = focusables(sc);
-  if (!cur) { if (list[0]) focusEl(list[0]); return; }
+  const list = candidates(sc);
+  if (!cur) { const first = list.find((c) => visible(c.el)); if (first) focusEl(first.el); return; }
   const inRail = !!cur.closest('.rail');
   const a = cur.getBoundingClientRect();
   const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
   const vertical = dir === 'up' || dir === 'down';
   const slack = 8 * (a.width / (cur.offsetWidth || a.width) || 1); // ca. 8 logiske px
-  let best = null, bestScore = Infinity;
-  for (const el of list) {
+  const scored = [];
+  for (const { el, r: b } of list) {
     if (el === cur || el.contains(cur) || cur.contains(el)) continue;
     // i menyen: opp/ned holder seg i menyen
     if (inRail && (dir === 'up' || dir === 'down') && !el.closest('.rail')) continue;
-    const b = el.getBoundingClientRect();
     const bx = b.left + b.width / 2, by = b.top + b.height / 2;
     let main, cross;
     if (dir === 'down') { if (by <= ay + 1 || b.top < a.top + 2) continue; main = Math.max(0, b.top - a.bottom); cross = gap(a.left, a.right, b.left, b.right); }
@@ -111,9 +114,11 @@ function move(dir, from) {
     // opp/ned: bare elementer som ligger rett over/under (samme kolonne), ellers blir man stående
     if (vertical && cross > slack) continue;
     const align = vertical ? Math.abs(bx - ax) : Math.abs(by - ay);
-    const score = main + cross * 4 + align * 0.05;
-    if (score < bestScore) { bestScore = score; best = el; }
+    scored.push({ el, score: main + cross * 4 + align * 0.05 });
   }
+  scored.sort((x, y) => x.score - y.score);
+  let best = null;
+  for (const c of scored) if (visible(c.el)) { best = c.el; break; }
   // til venstre inn i menyen: gå til siden man står på
   if (best && dir === 'left' && !inRail && best.closest('.rail')) best = document.querySelector('.rail .nav.active') || best;
   if (best) focusEl(best);
@@ -333,8 +338,13 @@ function onKey(e) {
   if (p?.active) {
     if (code === K.PLAYPAUSE || code === K.PLAY || code === K.PAUSE) { handled(); if (code === K.PLAY) p.video.play(); else if (code === K.PAUSE) p.video.pause(); else p.toggle(); p.poke(); return; }
     if (code === K.STOP) { handled(); tvFull(false); p.stop(); return; }
-    if (code === K.FF) { handled(); p.seekBy(30); p.poke(); return; }
-    if (code === K.RW) { handled(); p.seekBy(-30); p.poke(); return; }
+    if (code === K.FF || code === K.RW) {
+      handled();
+      if (p.seekable && isFull()) p.r.seek.focus();
+      p.scrub(code === K.FF ? 1 : -1, 3);
+      p.poke();
+      return;
+    }
     if (code === K.INFO) { handled(); p.poke(); return; }
     if (!editing && app.zap && (is(code, K.CH_UP) || is(code, K.CH_DOWN))) { handled(); app.zapBy(is(code, K.CH_UP) ? -1 : 1); p.poke(); return; }
   }
@@ -349,6 +359,14 @@ function onKey(e) {
   const dirs = { [K.LEFT]: 'left', [K.UP]: 'up', [K.RIGHT]: 'right', [K.DOWN]: 'down' };
   const dir = dirs[code];
 
+  // tidslinjen: venstre/høyre spoler, OK hopper med en gang (eller pause/spill)
+  if (p && t === p.r.seek) {
+    if (dir === 'left' || dir === 'right') { handled(); p.scrub(dir === 'left' ? -1 : 1); return; }
+    if (code === K.ENTER) { handled(); if (!p.commitScrub()) p.toggle(); p.poke(); return; }
+    if (dir === 'up' || dir === 'down') p.commitScrub();
+    if (dir === 'down') { handled(); p.r.pp.focus(); p.poke(); return; }
+  }
+
   // fullskjerm uten kontroller: piler styrer avspillingen
   if (isFull() && p && p.r.panel.hidden && !p.el.contains(document.activeElement) && !p.el.classList.contains('is-error')) {
     if (dir === 'up' || dir === 'down') {
@@ -360,7 +378,8 @@ function onKey(e) {
     }
     if (dir === 'left' || dir === 'right') {
       handled();
-      if (!live) p.seekBy(dir === 'left' ? -10 : 10);
+      // film/serie: vis tidslinjen og spol
+      if (!live && p.seekable) { p.r.seek.focus(); p.scrub(dir === 'left' ? -1 : 1); }
       p.poke();
       return;
     }

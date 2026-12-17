@@ -144,7 +144,7 @@ export class Library {
       return {
         id: `m${m.stream_id}`, streamId: m.stream_id, name: m.name, poster: m.stream_icon, cat,
         rating: Number(m.rating) || Number(m.rating_5based) * 2 || 0, ext: m.container_extension || 'mp4',
-        added: Number(m.added) || 0, nameN: norm(m.name),
+        added: Number(m.added) || 0,
       };
     });
     if (counts.has('_')) catMap.set('_', 'Uten kategori');
@@ -164,7 +164,7 @@ export class Library {
       return {
         id: `s${s.series_id}`, seriesId: s.series_id, name: s.name, poster: s.cover, cat, plot: s.plot || '',
         genre: s.genre || '', year: (s.releaseDate || s.release_date || '').slice(0, 4),
-        rating: Number(s.rating) || Number(s.rating_5based) * 2 || 0, nameN: norm(s.name),
+        rating: Number(s.rating) || Number(s.rating_5based) * 2 || 0,
         added: Number(s.last_modified) || 0,
       };
     });

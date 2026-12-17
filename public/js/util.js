@@ -7,6 +7,8 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 const FOLD = { 'ø': 'o', 'æ': 'ae', 'ß': 'ss', 'đ': 'd', 'ł': 'l' };
 export const norm = (s) => (s || '').toLowerCase().replace(/[øæßđł]/g, (c) => FOLD[c]).normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// søkeform av navnet, regnet ut første gang det trengs (sparer mye når katalogen er stor)
+export const normName = (x) => x.nameN || (x.nameN = norm(x.name));
 const foldChar = (c) => { const l = c.toLowerCase(); return FOLD[l] || l.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
 
 export const tokens = (q) => norm(q).split(' ').filter(Boolean);
@@ -141,6 +143,12 @@ export function highlight(text, toks) {
 }
 
 // ---------- bilder ----------
+// plakater fra TMDB finnes i flere størrelser: hent en som passer, ikke originalen
+// (90 store plakater samtidig er tungt å pakke ut for en TV)
+export function posterUrl(u, w = 342) {
+  if (!u || typeof u !== 'string') return '';
+  return u.replace(/^(https?:\/\/image\.tmdb\.org\/t\/p\/)[^/]+\//i, `$1w${w}/`);
+}
 export function imgUrl(u) {
   if (!u || typeof u !== 'string') return '';
   if (u.startsWith('http://')) return `/img/${b64url(u)}`;

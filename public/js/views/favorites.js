@@ -1,6 +1,6 @@
 // Favoritter: kanaler, filmer og serier samlet
 import { store } from '../store.js';
-import { esc, icon, logo, pct, imgUrl } from '../util.js';
+import { esc, icon, logo, pct, imgUrl, posterUrl } from '../util.js';
 import { openMovie } from './vod.js';
 
 export function mount(el, r, app) {
@@ -20,7 +20,7 @@ export function mount(el, r, app) {
     const poster = (it, kind) => `
       <div class="poster" data-id="${esc(it.id)}">
         <button class="poster-open" data-open="${esc(it.id)}" data-kind="${kind}">
-          <span class="poster-img">${it.poster ? `<img src="${esc(imgUrl(it.poster))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b></span>
+          <span class="poster-img">${it.poster ? `<img src="${esc(imgUrl(posterUrl(it.poster)))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b></span>
           <span class="poster-name">${esc(it.name)}</span>
         </button>
         <button class="poster-fav on" data-unfav="${esc(it.id)}" aria-label="Fjern ${esc(it.name)} fra favoritter" title="Fjern fra favoritter">${icon('star')}</button>

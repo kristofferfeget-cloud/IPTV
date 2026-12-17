@@ -1,5 +1,5 @@
 // Søk i hele TV-guiden (kamper, programmer), kanaler, filmer og serier
-import { esc, hm, logo, pct, left, until, tokens, highlight, matchParts, isSport, dayLabel, imgUrl, icon } from '../util.js';
+import { esc, hm, logo, pct, left, until, tokens, highlight, matchParts, isSport, dayLabel, imgUrl, posterUrl, icon, normName } from '../util.js';
 import { sortChannelsNo } from '../sportrank.js';
 import { sportOf, crestHtml, hydrate, patch, onCrests } from '../crests.js';
 
@@ -44,8 +44,8 @@ export function mount(el, r, app) {
     const toks = tokens(q);
     const now = Date.now();
     const chans = toks.length ? lib.channels.filter((c) => toks.every((t) => c.nameN.includes(t))).slice(0, 24) : [];
-    const movies = toks.length && lib.movies ? lib.movies.filter((m) => toks.every((t) => m.nameN.includes(t))).slice(0, 12) : [];
-    const series = toks.length && lib.series ? lib.series.filter((m) => toks.every((t) => m.nameN.includes(t))).slice(0, 12) : [];
+    const movies = toks.length && lib.movies ? lib.movies.filter((m) => toks.every((t) => normName(m).includes(t))).slice(0, 12) : [];
+    const series = toks.length && lib.series ? lib.series.filter((m) => toks.every((t) => normName(m).includes(t))).slice(0, 12) : [];
 
     let list = hits;
     if (filter === 'live') list = list.filter((h) => h.prog.s <= now);
@@ -93,8 +93,8 @@ export function mount(el, r, app) {
         ${filter === 'all' && (movies.length || series.length) ? `
           <section class="hit-group"><h2 class="hit-day">Filmer og serier</h2>
             <div class="posters small">
-              ${movies.map((m) => `<a class="poster" href="#/movies/${encodeURIComponent(m.cat)}?open=${encodeURIComponent(m.id)}"><span class="poster-img">${m.poster ? `<img src="${esc(imgUrl(m.poster))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span><span class="poster-name">${highlight(m.name, toks)}</span></a>`).join('')}
-              ${series.map((s) => `<a class="poster" href="#/show/${encodeURIComponent(s.id)}"><span class="poster-img">${s.poster ? `<img src="${esc(imgUrl(s.poster))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span><span class="poster-name">${highlight(s.name, toks)}</span><span class="poster-tag">Serie</span></a>`).join('')}
+              ${movies.map((m) => `<a class="poster" href="#/movies/${encodeURIComponent(m.cat)}?open=${encodeURIComponent(m.id)}"><span class="poster-img">${m.poster ? `<img src="${esc(imgUrl(posterUrl(m.poster)))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</span><span class="poster-name">${highlight(m.name, toks)}</span></a>`).join('')}
+              ${series.map((s) => `<a class="poster" href="#/show/${encodeURIComponent(s.id)}"><span class="poster-img">${s.poster ? `<img src="${esc(imgUrl(posterUrl(s.poster)))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</span><span class="poster-name">${highlight(s.name, toks)}</span><span class="poster-tag">Serie</span></a>`).join('')}
             </div>
           </section>` : ''}
         ${filter === 'all' && q && lib.kind === 'xtream' && (!lib.movies || !lib.series) ? `<button class="btn-link" id="loadVod">Søk også i filmer og serier</button>` : ''}

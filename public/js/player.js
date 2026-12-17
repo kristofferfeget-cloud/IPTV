@@ -47,7 +47,7 @@ export class Player extends EventTarget {
       <div class="p-bottom">
         <div class="p-prog">
           <span class="p-t0"></span>
-          <div class="p-track"><div class="p-fill"></div><input type="range" class="p-seek" min="0" max="1000" step="1" value="0" aria-label="Spol"></div>
+          <div class="p-track"><div class="p-fill"></div><div class="p-knob"><span class="p-bubble"></span></div><input type="range" class="p-seek" min="0" max="1000" step="1" value="0" aria-label="Spol"></div>
           <span class="p-t1"></span>
         </div>
         <div class="p-ctrls">
@@ -72,7 +72,7 @@ export class Player extends EventTarget {
     this.video = q('video');
     this.r = {
       logo: q('.p-logo'), title: q('.p-title'), sub: q('.p-sub'), msg: q('.p-msg'), tech: q('.p-tech'),
-      t0: q('.p-t0'), t1: q('.p-t1'), fill: q('.p-fill'), seek: q('.p-seek'), vol: q('.p-volr'), mute: q('.p-mute'), pp: q('.p-pp'),
+      t0: q('.p-t0'), t1: q('.p-t1'), fill: q('.p-fill'), seek: q('.p-seek'), track: q('.p-track'), bubble: q('.p-bubble'), vol: q('.p-volr'), mute: q('.p-mute'), pp: q('.p-pp'),
       subs: q('.p-subs'), panel: q('.p-panel'), cc: q('.p-cc'), fav: q('.p-fav'),
     };
     this.subs = null; // { cues, label, offset, fileId, lang }
@@ -135,6 +135,7 @@ export class Player extends EventTarget {
   // ---------- offentlig ----------
   play(item) {
     this.stopEngines();
+    clearTimeout(this.scrubTimer); this.scrubSt = null; this.el.classList.remove('is-scrubbing');
     this.item = item;
     this.attempts = this.buildAttempts(item.candidates || []);
     this.altIdx = 0;
@@ -159,6 +160,7 @@ export class Player extends EventTarget {
 
   stop() {
     this.stopEngines();
+    clearTimeout(this.scrubTimer); this.scrubSt = null; this.el.classList.remove('is-scrubbing');
     this.clearSubtitles(false);
     this.closeSubsPanel();
     this.item = null;
@@ -181,6 +183,55 @@ export class Player extends EventTarget {
   toggleMute() { this.video.muted = !this.video.muted; this.saveVolume(); }
   nudgeVolume(d) { this.video.muted = false; this.video.volume = clamp(this.video.volume + d, 0, 1); this.saveVolume(); }
   seekBy(sec) { if (this.item && !this.item.live && isFinite(this.video.duration)) this.video.currentTime = clamp(this.video.currentTime + sec, 0, this.video.duration); }
+  get seekable() { return !!this.item && !this.item.live && !this.attempt?.transcode && isFinite(this.video.duration) && this.video.duration > 0; }
+
+  // Spoling med fjernkontrollen: trykkene samles opp og tidslinjen viser hvor man havner.
+  // Hopper først 10 s, så 30 s, 1 min og 2 min jo lenger knappen holdes inne.
+  // Videoen hopper først når man slipper, så strømmen slipper å starte på nytt for hvert trykk.
+  scrub(dir, mult = 1) {
+    if (!this.seekable) return false;
+    const v = this.video, now = Date.now();
+    const st = this.scrubSt;
+    const fresh = !st || now - st.last > 900;
+    if (!fresh && now - st.last < 70) { st.last = now; this.armScrub(); return true; } // TV-ens autorepetisjon
+    const start = fresh || st.dir !== dir ? now : st.start;
+    const held = now - start;
+    const step = (held < 1200 ? 10 : held < 3000 ? 30 : held < 6000 ? 60 : 120) * mult;
+    const base = fresh ? v.currentTime : st.target;
+    const target = clamp(base + dir * step, 0, Math.max(0, v.duration - 2));
+    this.scrubSt = { dir, start, last: now, target, from: fresh ? v.currentTime : st.from };
+    this.el.classList.add('is-scrubbing');
+    this.showPos(target, target - this.scrubSt.from);
+    this.armScrub();
+    this.poke();
+    return true;
+  }
+  armScrub() {
+    clearTimeout(this.scrubTimer);
+    this.scrubTimer = setTimeout(() => this.commitScrub(), 750);
+  }
+  commitScrub() {
+    clearTimeout(this.scrubTimer);
+    const st = this.scrubSt;
+    this.scrubSt = null;
+    this.el.classList.remove('is-scrubbing');
+    if (!st || !this.seekable) return false;
+    this.video.currentTime = st.target;
+    this.onTime();
+    this.poke();
+    return true;
+  }
+  cancelScrub() { clearTimeout(this.scrubTimer); this.scrubSt = null; this.el.classList.remove('is-scrubbing'); this.onTime(); }
+  // tidslinjen: posisjon, tidene og boblen over knotten
+  showPos(t, delta) {
+    const d = this.video.duration;
+    const p = clamp((t / d) * 100, 0, 100);
+    this.r.fill.style.width = `${p}%`;
+    this.r.track.style.setProperty('--pos', `${p}%`);
+    this.r.t0.textContent = fmtClock(t);
+    this.r.t1.textContent = `−${fmtClock(d - t)}`;
+    this.r.bubble.textContent = delta == null ? fmtClock(t) : `${fmtClock(t)}  ${delta < 0 ? '−' : '+'}${fmtClock(Math.abs(delta))}`;
+  }
   fullscreen() {
     if (this.tvToggle) return this.tvToggle();
     if (document.fullscreenElement) return document.exitFullscreen();
@@ -693,10 +744,9 @@ export class Player extends EventTarget {
       this.r.t1.textContent = '';
       return;
     }
-    this.r.t0.textContent = fmtClock(v.currentTime);
-    this.r.t1.textContent = `−${fmtClock(d - v.currentTime)}`;
+    if (this.scrubSt) return; // spoler: tidslinjen viser målet, ikke der videoen er
+    this.showPos(v.currentTime);
     const p = (v.currentTime / d) * 100;
-    this.r.fill.style.width = `${p}%`;
     if (document.activeElement !== this.r.seek) this.r.seek.value = String(Math.round(p * 10));
     const now = Date.now();
     if (!this.lastSave || now - this.lastSave > 10_000) {

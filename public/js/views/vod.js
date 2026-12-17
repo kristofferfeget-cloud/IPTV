@@ -1,6 +1,6 @@
 // Filmer og serier (Xtream VOD, eller /movie/ og /series/ fra M3U)
 import { store } from '../store.js';
-import { $, esc, icon, imgUrl, tokens, debounce, norm } from '../util.js';
+import { $, esc, icon, imgUrl, posterUrl, tokens, debounce, normName } from '../util.js';
 
 const PAGE = 90;
 const clock = (sec) => {
@@ -14,13 +14,15 @@ const epTitle = (title, show) => title.replace(new RegExp(`^${reEsc(show)}\\s*[-
 
 export const favMetaOf = (it, kind) => ({ kind: kind === 'movies' || kind === 'movie' ? 'movie' : 'series', name: it.name, poster: it.poster, cat: it.cat });
 
-export function posterHtml(it, kind) {
+// lazy: bildet hentes først når plakaten nærmer seg skjermen (se lazyImages)
+export function posterHtml(it, kind, lazy = false) {
   const resume = kind === 'movies' ? store.resumeAt(it.id) : 0;
   const fav = store.isFav(it.id);
+  const src = it.poster ? esc(imgUrl(posterUrl(it.poster))) : '';
   return `
     <div class="poster" data-id="${esc(it.id)}">
       <button class="poster-open" data-open="${esc(it.id)}">
-        <span class="poster-img">${it.poster ? `<img src="${esc(imgUrl(it.poster))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b></span>
+        <span class="poster-img">${src ? `<img ${lazy ? `data-src="${src}"` : `src="${src}"`} alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b></span>
         <span class="poster-name">${esc(it.name)}</span>
       </button>
       ${it.rating ? `<span class="poster-rating">${it.rating.toFixed(1)}</span>` : ''}
@@ -38,6 +40,7 @@ function mountGrid(el, r, app, kind) {
   let list = [];
   let shown = 0;
   let io = null;
+  let imgIo = null;
   let alive = true;
 
   el.innerHTML = `<div class="vod-loading"><span class="loader-line"><i></i></span><p>Henter ${isMovies ? 'filmer' : 'serier'} …</p></div>`;
@@ -45,15 +48,31 @@ function mountGrid(el, r, app, kind) {
   const items = () => (isMovies ? lib.movies : lib.series) || [];
   const cats = () => (isMovies ? lib.movieCats : lib.seriesCats) || [];
 
+  // favoritter og påbegynte telles fra de små listene i store, ikke ved å slå opp hver film
+  const countIn = (set) => { if (!set.size) return 0; let n = 0; for (const m of items()) if (set.has(m.id)) n++; return n; };
   function specials() {
     const out = [{ id: 'all', name: isMovies ? 'Alle filmer' : 'Alle serier', count: items().length }];
-    const favCount = items().filter((m) => store.isFav(m.id)).length;
+    const favCount = countIn(store.favSet());
     if (favCount) out.push({ id: 'fav', name: 'Favoritter', count: favCount });
     if (isMovies) {
-      const cont = items().filter((m) => store.resumeAt(m.id)).length;
+      const cont = countIn(store.resumeIds());
       if (cont) out.push({ id: 'continue', name: 'Fortsett å se', count: cont });
     }
     return out;
+  }
+  // sorteringen av hele katalogen huskes, så et kategoribytte bare er en filtrering
+  const sorted = {};
+  function sortedItems() {
+    const all = items();
+    if (sorted.src !== all) { for (const k of Object.keys(sorted)) delete sorted[k]; sorted.src = all; }
+    if (!sorted[sort]) {
+      const l = all.slice();
+      if (sort === 'name') { const coll = new Intl.Collator('nb'); l.sort((a, b) => coll.compare(a.name, b.name)); }
+      else if (sort === 'rating') l.sort((a, b) => b.rating - a.rating);
+      else l.sort((a, b) => b.added - a.added);
+      sorted[sort] = l;
+    }
+    return sorted[sort];
   }
 
   function shell() {
@@ -100,6 +119,15 @@ function mountGrid(el, r, app, kind) {
       if (isMovies) openMovie(it, app); else app.go(`#/show/${encodeURIComponent(it.id)}`);
     });
     io = new IntersectionObserver((ents) => { if (ents.some((x) => x.isIntersecting)) more(); }, { root: $('#vScroll', el), rootMargin: '600px' });
+    // plakatbilder: hent bare de som er på eller like ved skjermen
+    imgIo = new IntersectionObserver((ents) => {
+      for (const x of ents) {
+        if (!x.isIntersecting) continue;
+        const img = x.target;
+        imgIo.unobserve(img);
+        if (img.dataset.src) { img.src = img.dataset.src; img.removeAttribute('data-src'); }
+      }
+    }, { root: $('#vScroll', el), rootMargin: '400px 0px' });
     io.observe($('#vMore', el));
   }
 
@@ -112,16 +140,12 @@ function mountGrid(el, r, app, kind) {
   }
 
   function drawGrid() {
-    let l = items();
-    if (cat === 'continue') l = l.filter((m) => store.resumeAt(m.id));
-    else if (cat === 'fav') l = l.filter((m) => store.isFav(m.id));
+    let l = sortedItems();
+    if (cat === 'continue') { const s = store.resumeIds(); l = l.filter((m) => s.has(m.id)); }
+    else if (cat === 'fav') { const s = store.favSet(); l = l.filter((m) => s.has(m.id)); }
     else if (cat !== 'all') l = l.filter((m) => m.cat === cat);
     const f = tokens(filter);
-    if (f.length) l = l.filter((m) => f.every((t) => m.nameN.includes(t)));
-    l = l.slice();
-    if (sort === 'name') l.sort((a, b) => a.name.localeCompare(b.name, 'nb'));
-    else if (sort === 'rating') l.sort((a, b) => b.rating - a.rating);
-    else l.sort((a, b) => b.added - a.added);
+    if (f.length) l = l.filter((m) => f.every((t) => normName(m).includes(t)));
     list = l;
     shown = 0;
     const c = [...specials(), ...cats()].find((x) => x.id === cat);
@@ -135,7 +159,9 @@ function mountGrid(el, r, app, kind) {
     if (shown >= list.length) return;
     const next = list.slice(shown, shown + PAGE);
     shown += next.length;
-    $('#vGrid', el).insertAdjacentHTML('beforeend', next.map((it) => posterHtml(it, kind)).join(''));
+    const grid = $('#vGrid', el);
+    grid.insertAdjacentHTML('beforeend', next.map((it) => posterHtml(it, kind, true)).join(''));
+    grid.querySelectorAll('img[data-src]:not([data-lazy])').forEach((img) => { img.dataset.lazy = '1'; imgIo.observe(img); });
   }
 
   (async () => {
@@ -164,7 +190,7 @@ function mountGrid(el, r, app, kind) {
       const open = nr.q.get('open');
       if (open && isMovies) { const m = items().find((x) => x.id === open); if (m) openMovie(m, app); }
     },
-    cleanup() { alive = false; io?.disconnect(); },
+    cleanup() { alive = false; io?.disconnect(); imgIo?.disconnect(); },
   };
 }
 
@@ -173,7 +199,7 @@ export async function openMovie(m, app) {
   const favBtn = () => { const on = store.isFav(m.id); return `<button class="btn ${on ? 'is-on' : ''}" data-act="fav" aria-pressed="${on}">${icon('star')}${on ? 'Favoritt' : 'Legg til favoritt'}</button>`; };
   const draw = (info = {}) => `
     <div class="movie-detail">
-      <div class="md-poster">${m.poster || info.movie_image ? `<img src="${esc(imgUrl(info.movie_image || m.poster))}" alt="">` : ''}</div>
+      <div class="md-poster">${m.poster || info.movie_image ? `<img src="${esc(imgUrl(posterUrl(info.movie_image || m.poster, 500)))}" alt="" decoding="async">` : ''}</div>
       <div class="md-body">
         <h2>${esc(info.name || m.name)}</h2>
         <p class="md-meta">${[info.releasedate?.slice(0, 4), info.genre, info.duration?.replace(/^0?(\d+):(\d+):\d+$/, (_, h, mm) => `${Number(h)} t ${Number(mm)} min`), m.rating ? `${m.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
@@ -282,7 +308,7 @@ function mountShow(el, r, app) {
       <div class="show">
         <a class="back" href="#/series">${icon('back')}Serier</a>
         <header class="show-hero">
-          <div class="show-poster">${s.poster ? `<img src="${esc(imgUrl(s.poster))}" alt="">` : ''}</div>
+          <div class="show-poster">${s.poster ? `<img src="${esc(imgUrl(posterUrl(s.poster, 500)))}" alt="" decoding="async">` : ''}</div>
           <div class="show-body">
             <h1>${esc(s.name)}</h1>
             <p class="md-meta">${[s.year || info.releaseDate?.slice(0, 4), s.genre || info.genre, `${s.seasons.length} sesong${s.seasons.length === 1 ? '' : 'er'}`, s.rating ? `${s.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
