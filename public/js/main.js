@@ -4,7 +4,7 @@ import { store, sameProvider } from './store.js';
 import { loadLibrary, xtream, setHideAdult } from './source.js';
 import { Epg } from './epg.js';
 import { Player } from './player.js';
-import { $, $$, esc, icon, brandMark, hm, debounce, logo, left, pct, dayLabel, matchParts, until, teamColor, cleanTitle, LANG_NAMES } from './util.js';
+import { $, $$, esc, icon, brandMark, hm, debounce, logo, left, pct, dayLabel, matchParts, until, cleanTitle, LANG_NAMES } from './util.js';
 import * as home from './views/home.js';
 import * as live from './views/live.js';
 import * as guide from './views/guide.js';
@@ -17,6 +17,7 @@ import * as admin from './views/admin.js';
 import { startPresence } from './presence.js';
 import { setupNextUp } from './nextup.js';
 import { setupIntro } from './intro.js';
+import { sportOf, crestHtml, markHtml, matchColors, hydrate, patch, onCrests } from './crests.js';
 import { renderLogin, renderProfiles } from './views/profiles.js';
 import { isTvDevice, initTv, tvAfterRoute, tvOnPlaying, tvOnStopped, tvOnFailed } from './tv.js';
 
@@ -462,14 +463,20 @@ app.showProgram = async ({ prog, channels = [], epgId }) => {
   const now = Date.now();
   const isLive = prog.s <= now && prog.e > now;
   const mp = matchParts(prog.t, prog.cat);
-  const title = mp ? `<span style="--team:${teamColor(mp.home)}">${esc(mp.home)}</span><span style="--team:${teamColor(mp.away)}">${esc(mp.away)}</span>` : esc(prog.t);
+  const comp = mp?.comp || prog.sub || '';
+  const sport = mp ? sportOf(prog, comp) : '';
+  const mc = mp && matchColors(mp.home, mp.away, sport);
+  const title = mp ? `<span class="mx-team mx-home">${crestHtml(mp.home, sport, 'mx-crest')}<span class="mx-name">${esc(mp.home)}</span></span><span class="mx-vs">mot</span><span class="mx-team mx-away">${crestHtml(mp.away, sport, 'mx-crest')}<span class="mx-name">${esc(mp.away)}</span></span>` : esc(prog.t);
   const html = `
     <div class="prog-detail">
       <div class="pd-when">
         ${isLive ? `<span class="live-tag"><i></i>Direkte</span><span>${esc(left(prog.e))}</span>` : `<b>${esc(dayLabel(prog.s))} ${hm(prog.s)}</b><span>${esc(until(prog.s))}</span>`}
       </div>
       ${mp?.comp ? `<p class="pd-comp">${esc(mp.comp)}</p>` : ''}
-      <h2 class="pd-title ${mp ? 'is-match' : ''}">${title}</h2>
+      ${mp ? `<div class="pd-mx mx" data-mx data-home="${esc(mp.home)}" data-away="${esc(mp.away)}" data-sport="${sport}" data-comp="${esc(comp)}" style="--h:${mc.h};--a:${mc.a}">
+        <span class="mx-bg" aria-hidden="true">${markHtml(mp.home, sport, 'h')}${markHtml(mp.away, sport, 'a')}<i class="mx-seam"></i></span>
+        <h2 class="pd-title is-match mx-face">${title}</h2>
+      </div>` : `<h2 class="pd-title">${title}</h2>`}
       <p class="pd-meta">${hm(prog.s)}–${hm(prog.e)}${prog.sub ? `  ${esc(prog.sub)}` : ''}${prog.cat ? `  <span class="pd-cat">${esc(prog.cat)}</span>` : ''}</p>
       ${isLive ? `<div class="bar bar-live"><i data-s="${prog.s}" data-e="${prog.e}" style="width:${pct(prog.s, prog.e)}%"></i></div>` : ''}
       <p class="pd-desc">${esc(prog.d || '')}</p>
@@ -480,6 +487,10 @@ app.showProgram = async ({ prog, channels = [], epgId }) => {
   app.modal(html, {
     className: 'modal-prog',
     onMount: async (m, close) => {
+      if (mp) {
+        hydrate(m);
+        const off = onCrests(() => { if (!m.isConnected) off(); else patch(m); });
+      }
       m.addEventListener('click', (e) => {
         const b = e.target.closest('[data-ch]');
         if (!b) return;

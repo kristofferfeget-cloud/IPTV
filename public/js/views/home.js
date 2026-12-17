@@ -1,19 +1,44 @@
 // Hjem: direkte sport som scorebugs, det som starter snart, sist sett og favoritter
 import { store } from '../store.js';
-import { esc, hm, logo, pct, left, until, isSport, matchParts, HOUR, teamColor } from '../util.js';
+import { esc, hm, logo, pct, left, until, isSport, matchParts, HOUR } from '../util.js';
 import { rankSport } from '../sportrank.js';
+import { sportOf, crestHtml, markHtml, matchColors, hydrate, patch, onCrests } from '../crests.js';
 
-function bug(entry) {
+// kamp: logoene mot hverandre i lagenes farger. Den største kampen får et dobbelt så bredt kort.
+function matchCard(entry, mp, hero) {
   const { prog: p, channels } = entry;
   const ch = channels[0];
-  const mp = matchParts(p.t, p.cat);
-  const comp = entry.comp || mp?.comp || p.sub || p.cat.split(',')[0] || '';
+  const comp = entry.comp || mp.comp || p.sub || p.cat.split(',')[0] || '';
+  const sport = sportOf(p, comp);
+  const { h, a } = matchColors(mp.home, mp.away, sport);
   return `
-    <button class="bug ${mp ? 'is-match' : ''}" data-play="${esc(ch.id)}" data-epg="${esc(entry.epgId)}" data-s="${p.s}">
+    <button class="bug is-match mx ${hero ? 'mx-hero' : ''}" data-play="${esc(ch.id)}" data-epg="${esc(entry.epgId)}" data-s="${p.s}"
+      data-mx data-home="${esc(mp.home)}" data-away="${esc(mp.away)}" data-sport="${sport}" data-comp="${esc(comp)}" style="--h:${h};--a:${a}">
+      <span class="mx-bg" aria-hidden="true">${markHtml(mp.home, sport, 'h')}${markHtml(mp.away, sport, 'a')}<i class="mx-seam"></i></span>
+      <span class="mx-top"><span class="bug-comp">${esc(comp)}</span><span class="live-tag"><i></i>Direkte</span></span>
+      <span class="mx-face">
+        <span class="mx-team mx-home">${crestHtml(mp.home, sport, 'mx-crest')}<span class="mx-name">${esc(mp.home)}</span></span>
+        <span class="mx-vs">mot</span>
+        <span class="mx-team mx-away">${crestHtml(mp.away, sport, 'mx-crest')}<span class="mx-name">${esc(mp.away)}</span></span>
+      </span>
+      <span class="bug-foot">
+        <span class="bug-ch">${logo(ch, 'logo-sm')}<span>${esc(ch.name)}</span>${channels.length > 1 ? `<em>+${channels.length - 1}</em>` : ''}</span>
+        <span class="bug-clock"><span data-left="${p.e}">${esc(left(p.e))}</span></span>
+      </span>
+      <span class="bar bar-live"><i data-s="${p.s}" data-e="${p.e}" style="width:${pct(p.s, p.e)}%"></i></span>
+    </button>`;
+}
+
+function bug(entry, i, list) {
+  const { prog: p, channels } = entry;
+  const ch = channels[0];
+  const mp = entry.mp || matchParts(p.t, p.cat);
+  if (mp) return matchCard(entry, mp, entry === list.find((x) => x.mp && x.tier === 0));
+  const comp = entry.comp || p.sub || p.cat.split(',')[0] || '';
+  return `
+    <button class="bug" data-play="${esc(ch.id)}" data-epg="${esc(entry.epgId)}" data-s="${p.s}">
       <span class="bug-comp">${esc(comp)}</span>
-      ${mp
-        ? `<span class="bug-teams"><span style="--team:${teamColor(mp.home)}">${esc(mp.home)}</span><span style="--team:${teamColor(mp.away)}">${esc(mp.away)}</span></span>`
-        : `<span class="bug-title">${esc(p.t)}</span>`}
+      <span class="bug-title">${esc(p.t)}</span>
       <span class="bug-foot">
         <span class="bug-ch">${logo(ch, 'logo-sm')}<span>${esc(ch.name)}</span>${channels.length > 1 ? `<em>+${channels.length - 1}</em>` : ''}</span>
         <span class="bug-clock"><span class="live-tag"><i></i>Direkte</span><span data-left="${p.e}">${esc(left(p.e))}</span></span>
@@ -24,14 +49,16 @@ function bug(entry) {
 
 function soonRow(entry) {
   const { prog: p, channels } = entry;
-  const mp = matchParts(p.t, p.cat);
+  const mp = entry.mp || matchParts(p.t, p.cat);
+  const comp = entry.comp || mp?.comp || p.sub || p.cat;
+  const sport = mp ? sportOf(p, comp) : '';
   return `
     <li>
-      <button class="soon" data-detail="${esc(entry.epgId)}" data-s="${p.s}">
+      <button class="soon" data-detail="${esc(entry.epgId)}" data-s="${p.s}" data-comp="${esc(comp)}">
         <span class="soon-time"><b>${hm(p.s)}</b><small>${esc(until(p.s))}</small></span>
         <span class="soon-main">
-          <span class="soon-title">${mp ? `${esc(mp.home)} <span class="vs">mot</span> ${esc(mp.away)}` : esc(p.t)}</span>
-          <span class="soon-sub">${esc(entry.comp || mp?.comp || p.sub || p.cat)}</span>
+          <span class="soon-title">${mp ? `${crestHtml(mp.home, sport, 'crest-sm')}${esc(mp.home)} <span class="vs">mot</span> ${crestHtml(mp.away, sport, 'crest-sm')}${esc(mp.away)}` : esc(p.t)}</span>
+          <span class="soon-sub">${esc(comp)}</span>
         </span>
         <span class="soon-ch">${logo(channels[0], 'logo-sm')}<span>${esc(channels[0].name)}</span></span>
       </button>
@@ -106,6 +133,7 @@ export function mount(el, r, app) {
             <div class="chips">${lib.liveCats.slice(0, 40).map((c) => `<a class="chip" href="#/live/${encodeURIComponent(c.id)}">${esc(c.name)}<em>${c.count}</em></a>`).join('')}</div>
           </section>` : ''}
       </div>`;
+    hydrate(el);
   };
 
   el.addEventListener('click', (e) => {
@@ -119,7 +147,7 @@ export function mount(el, r, app) {
   });
 
   draw();
-  const offs = [app.on('epg', draw), app.on('epg-status', draw), store.onChange((w) => { if (w === 'favs') draw(); })];
+  const offs = [app.on('epg', draw), app.on('epg-status', draw), store.onChange((w) => { if (w === 'favs') draw(); }), onCrests(() => patch(el))];
   const t = setInterval(draw, 60_000);
   return { cleanup: () => { offs.forEach((f) => f()); clearInterval(t); } };
 }

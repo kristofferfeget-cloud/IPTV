@@ -1,6 +1,7 @@
 // Søk i hele TV-guiden (kamper, programmer), kanaler, filmer og serier
 import { esc, hm, logo, pct, left, until, tokens, highlight, matchParts, isSport, dayLabel, imgUrl, icon } from '../util.js';
 import { sortChannelsNo } from '../sportrank.js';
+import { sportOf, crestHtml, hydrate, patch, onCrests } from '../crests.js';
 
 const FILTERS = [['all', 'Alt'], ['live', 'Direkte nå'], ['sport', 'Sport']];
 
@@ -9,8 +10,9 @@ function hitRow(h, toks, i) {
   const now = Date.now();
   const isLive = p.s <= now;
   const mp = matchParts(p.t, p.cat);
+  const sport = mp ? sportOf(p, mp.comp) : '';
   const title = mp
-    ? `<span class="t-home">${highlight(mp.home, toks)}</span><span class="t-vs">mot</span><span class="t-away">${highlight(mp.away, toks)}</span>`
+    ? `<span class="t-home">${crestHtml(mp.home, sport, 'crest-sm')}${highlight(mp.home, toks)}</span><span class="t-vs">mot</span><span class="t-away">${crestHtml(mp.away, sport, 'crest-sm')}${highlight(mp.away, toks)}</span>`
     : highlight(p.t, toks);
   const extra = h.channels.length - 1;
   return `
@@ -18,7 +20,7 @@ function hitRow(h, toks, i) {
       <div class="hit-time">
         ${isLive ? `<span class="live-tag"><i></i>Direkte</span><small data-left="${p.e}">${esc(left(p.e))}</small>` : `<b>${hm(p.s)}</b>${p.s - now < 12 * 3600e3 ? `<small>${esc(until(p.s))}</small>` : ''}`}
       </div>
-      <button class="hit-main" data-detail="${i}">
+      <button class="hit-main" data-detail="${i}" data-comp="${esc(mp?.comp || '')}">
         ${mp?.comp ? `<span class="hit-comp">${highlight(mp.comp, toks)}</span>` : ''}
         <span class="hit-title ${mp ? 'is-match' : ''}">${title}</span>
         <span class="hit-sub">${esc(mp?.comp && p.sub ? p.sub : (p.sub || p.cat))}</span>
@@ -97,6 +99,7 @@ export function mount(el, r, app) {
           </section>` : ''}
         ${filter === 'all' && q && lib.kind === 'xtream' && (!lib.movies || !lib.series) ? `<button class="btn-link" id="loadVod">Søk også i filmer og serier</button>` : ''}
       </div>`;
+    hydrate(el);
   };
 
   async function run() {
@@ -134,6 +137,6 @@ export function mount(el, r, app) {
     run();
   };
   apply(r);
-  const offs = [app.on('epg-status', () => { if (app.epg?.status === 'ready') run(); else draw('done'); })];
+  const offs = [app.on('epg-status', () => { if (app.epg?.status === 'ready') run(); else draw('done'); }), onCrests(() => patch(el))];
   return { update: apply, cleanup: () => offs.forEach((f) => f()) };
 }

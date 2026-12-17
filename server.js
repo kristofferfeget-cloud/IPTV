@@ -16,6 +16,7 @@ import * as subs from './lib/subs.js';
 import * as admin from './lib/admin.js';
 import { createLinks } from './lib/links.js';
 import * as intro from './lib/intro.js';
+import * as crests from './lib/crests.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -35,6 +36,7 @@ const nameOf = (key) => users.get(key)?.name || key;
 epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 subs.setSubsDir(path.join(DATA_DIR, 'subs'));
 intro.setIntroDir(path.join(DATA_DIR, 'intro'));
+crests.setCrestDir(path.join(DATA_DIR, 'crests'));
 
 const PUBLIC = path.join(__dirname, 'public');
 const VENDOR = {
@@ -146,6 +148,14 @@ const routes = {
     const body = await readJson(req, 10_000);
     admin.report(req.user, nameOf(req.user), body || {}, req.headers['user-agent'] || '', clientIp(req));
     send(req, res, 200, { ok: true });
+  },
+  // lagslogoer og farger til kampkortene: ?t=lag&t=lag&sp=soccer&c=Premier League
+  'GET /api/crests': async (req, res, q) => {
+    const names = q.getAll('t').map((t) => String(t).slice(0, 60)).filter(Boolean).slice(0, 60);
+    const opt = { sport: String(q.get('sp') || '').slice(0, 20), comp: String(q.get('c') || '').slice(0, 80) };
+    const teams = {};
+    for (const n of names) teams[n] = crests.find(n, opt);
+    send(req, res, 200, { ready: crests.ready(), teams });
   },
   // intro i serier: hent kjent intro, send fingeravtrykk, eller meld fra om en intro spilleren fant
   'GET /api/intro': async (req, res) => {
@@ -365,6 +375,13 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith('/img/')) {
       if (!req.user) throw new HttpError(401, 'Logg inn først');
       return await proxyStream(req, res, unb64url(pathname.slice(5)), { cache: 'public, max-age=86400' });
+    }
+    if (pathname.startsWith('/crest/')) {
+      if (!req.user) throw new HttpError(401, 'Logg inn først');
+      const img = await crests.image(decodeURIComponent(pathname.slice(7))).catch(() => null);
+      if (!img) throw new HttpError(404, 'Fant ikke logoen');
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': img.buf.length, 'Cache-Control': 'private, max-age=2592000' });
+      return res.end(req.method === 'HEAD' ? undefined : img.buf);
     }
     if (pathname.startsWith('/stream/') || pathname.startsWith('/transcode/')) {
       if (!req.user) throw new HttpError(401, 'Logg inn først');
