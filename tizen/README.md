@@ -53,7 +53,7 @@ Tizen Studio er avviklet. Samsung bruker nå utvidelser til Visual Studio Code.
 1. File → Open Folder… og velg denne `tizen`-mappen.
 2. Tizen-panelet → ACTIONS → **Run Project**. Appen pakkes med sertifikatet ditt, installeres og startes på TV-en.
 
-Finner ikke VS Code prosjektet, lager du et nytt webprosjekt med veiviseren (Web → tv-samsung → Basic Empty), kopierer `config.xml`, `index.html` og `icon.png` herfra inn i det nye prosjektet (erstatt filene som er der), og kjører **Run Project** på det.
+Finner ikke VS Code prosjektet, lager du et nytt webprosjekt med veiviseren (Web → tv-samsung → Basic Empty), kopierer `config.xml`, `index.html`, `kjtv.css`, `kjtv.js` og `icon.png` herfra inn i det nye prosjektet (erstatt filene som er der), og kjører **Run Project** på det.
 
 **Med kommandolinjen i stedet:** Tizen Baseline SDK har med `tizen` og `sdb`:
 

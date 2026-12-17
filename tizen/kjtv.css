@@ -1,0 +1,13 @@
+html, body { margin: 0; height: 100%; background: #0F1E24; color: #EDE6D6; font-family: "SamsungOne", "Samsung Sans", sans-serif; overflow: hidden; }
+.wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.logo { width: 160px; height: 140px; margin-bottom: 44px; }
+h1 { margin: 0 0 18px; font-size: 64px; font-weight: 700; letter-spacing: -.01em; }
+p { margin: 0; font-size: 30px; color: rgba(237, 230, 214, .7); max-width: 1100px; line-height: 1.45; }
+.dots { margin-top: 40px; height: 14px; }
+.dots i { display: inline-block; width: 14px; height: 14px; margin: 0 7px; border-radius: 50%; background: #FFB547; opacity: .25; animation: d 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; }
+.dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes d { 40% { opacity: 1; } }
+button { margin-top: 48px; padding: 20px 46px; border: 0; border-radius: 16px; background: #FFB547; color: #0F1E24; font: inherit; font-size: 32px; font-weight: 700; outline: none; }
+button:focus { box-shadow: 0 0 0 6px #0F1E24, 0 0 0 11px #FFB547; }
+.hide { display: none; }
