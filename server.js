@@ -17,6 +17,7 @@ import * as admin from './lib/admin.js';
 import { createLinks } from './lib/links.js';
 import * as intro from './lib/intro.js';
 import * as crests from './lib/crests.js';
+import * as imdb from './lib/imdb.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -37,6 +38,7 @@ epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 subs.setSubsDir(path.join(DATA_DIR, 'subs'));
 intro.setIntroDir(path.join(DATA_DIR, 'intro'));
 crests.setCrestDir(path.join(DATA_DIR, 'crests'));
+imdb.setImdbDir(path.join(DATA_DIR, 'imdb'));
 
 const PUBLIC = path.join(__dirname, 'public');
 const VENDOR = {
@@ -149,6 +151,8 @@ const routes = {
     admin.report(req.user, nameOf(req.user), body || {}, req.headers['user-agent'] || '', clientIp(req));
     send(req, res, 200, { ok: true });
   },
+  // IMDb topp 250 filmer og serier (regnet ut fra IMDbs åpne datasett)
+  'GET /api/imdb/top': async (req, res) => send(req, res, 200, imdb.list()),
   // lagslogoer og farger til kampkortene: ?t=lag&t=lag&sp=soccer&c=Premier League
   'GET /api/crests': async (req, res, q) => {
     const names = q.getAll('t').map((t) => String(t).slice(0, 60)).filter(Boolean).slice(0, 60);

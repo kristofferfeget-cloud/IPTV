@@ -1,6 +1,9 @@
 // Filmer og serier (Xtream VOD, eller /movie/ og /series/ fra M3U)
 import { store } from '../store.js';
 import { $, esc, icon, imgUrl, posterUrl, tokens, debounce, normName } from '../util.js';
+import { imdbMatches, imdbOf } from '../imdb.js';
+
+const rating1 = (r) => Number(r).toFixed(1).replace('.', ',');
 
 const PAGE = 90;
 const clock = (sec) => {
@@ -14,18 +17,19 @@ const epTitle = (title, show) => title.replace(new RegExp(`^${reEsc(show)}\\s*[-
 
 export const favMetaOf = (it, kind) => ({ kind: kind === 'movies' || kind === 'movie' ? 'movie' : 'series', name: it.name, poster: it.poster, cat: it.cat });
 
-// lazy: bildet hentes først når plakaten nærmer seg skjermen (se lazyImages)
-export function posterHtml(it, kind, lazy = false) {
+// lazy: bildet hentes først når plakaten nærmer seg skjermen
+// top: oppføringen på IMDb topp 250 (viser IMDb-karakteren, og plassen når rank er sann)
+export function posterHtml(it, kind, lazy = false, top = null, rank = false) {
   const resume = kind === 'movies' ? store.resumeAt(it.id) : 0;
   const fav = store.isFav(it.id);
   const src = it.poster ? esc(imgUrl(posterUrl(it.poster))) : '';
   return `
     <div class="poster" data-id="${esc(it.id)}">
       <button class="poster-open" data-open="${esc(it.id)}">
-        <span class="poster-img">${src ? `<img ${lazy ? `data-src="${src}"` : `src="${src}"`} alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b></span>
+        <span class="poster-img">${src ? `<img ${lazy ? `data-src="${src}"` : `src="${src}"`} alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b>${top && rank ? `<b class="poster-rank" aria-label="Nummer ${top.n} på IMDb topp 250">${top.n}</b>` : ''}</span>
         <span class="poster-name">${esc(it.name)}</span>
       </button>
-      ${it.rating ? `<span class="poster-rating">${it.rating.toFixed(1)}</span>` : ''}
+      ${top ? `<span class="poster-rating is-imdb" title="IMDb-karakter"><i>IMDb</i>${rating1(top.r)}</span>` : it.rating ? `<span class="poster-rating">${it.rating.toFixed(1)}</span>` : ''}
       ${resume ? '<span class="poster-resume" title="Påbegynt"></span>' : ''}
       <button class="poster-fav ${fav ? 'on' : ''}" data-fav="${esc(it.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Fjern fra favoritter' : 'Legg til i favoritter'}" title="${fav ? 'Fjern fra favoritter' : 'Legg til i favoritter'}">${icon('star')}</button>
     </div>`;
@@ -41,6 +45,8 @@ function mountGrid(el, r, app, kind) {
   let shown = 0;
   let io = null;
   let imgIo = null;
+  let imdbMap;            // undefined: ikke sjekket ennå, null: listen er ikke klar, Map: funnet
+  let imdbWait = null;
   let alive = true;
 
   el.innerHTML = `<div class="vod-loading"><span class="loader-line"><i></i></span><p>Henter ${isMovies ? 'filmer' : 'serier'} …</p></div>`;
@@ -50,8 +56,19 @@ function mountGrid(el, r, app, kind) {
 
   // favoritter og påbegynte telles fra de små listene i store, ikke ved å slå opp hver film
   const countIn = (set) => { if (!set.size) return 0; let n = 0; for (const m of items()) if (set.has(m.id)) n++; return n; };
+  // IMDb topp 250: finnes i bakgrunnen (i biter, så TV-en ikke fryser) og huskes til neste gang
+  function ensureImdb() {
+    if (!imdbWait) {
+      imdbWait = imdbMatches(kind, items()).then((m) => { imdbMap = m; }, () => { imdbMap = null; })
+        .then(() => { imdbWait = null; if (alive && $('#vCats', el)) drawCats(); });
+    }
+    return imdbWait;
+  }
+  const imdbCount = () => (imdbMap ? new Set(imdbMap.values()).size : '');
+
   function specials() {
     const out = [{ id: 'all', name: isMovies ? 'Alle filmer' : 'Alle serier', count: items().length }];
+    out.push({ id: 'imdb', name: 'IMDb topp 250', count: imdbCount() });
     const favCount = countIn(store.favSet());
     if (favCount) out.push({ id: 'fav', name: 'Favoritter', count: favCount });
     if (isMovies) {
@@ -140,8 +157,25 @@ function mountGrid(el, r, app, kind) {
   }
 
   function drawGrid() {
+    const grid = $('#vGrid', el);
+    $('#vSort', el).disabled = cat === 'imdb';
     let l = sortedItems();
-    if (cat === 'continue') { const s = store.resumeIds(); l = l.filter((m) => s.has(m.id)); }
+    if (cat === 'imdb') {
+      if (imdbMap === undefined) {
+        $('#vTitle', el).innerHTML = 'IMDb topp 250';
+        grid.innerHTML = `<div class="list-empty">Leter etter IMDb topp 250 i ${isMovies ? 'filmene' : 'seriene'} …</div>`;
+        ensureImdb().then(() => { if (alive && cat === 'imdb') drawGrid(); });
+        return;
+      }
+      if (!imdbMap) {
+        $('#vTitle', el).innerHTML = 'IMDb topp 250';
+        grid.innerHTML = '<div class="list-empty">IMDb-listen lages på serveren nå. Den er klar om noen minutter.</div>';
+        imdbMap = undefined;
+        return;
+      }
+      const map = imdbMap;
+      l = items().filter((m) => map.has(m.id)).sort((a, b) => map.get(a.id).n - map.get(b.id).n || a.name.localeCompare(b.name, 'nb'));
+    } else if (cat === 'continue') { const s = store.resumeIds(); l = l.filter((m) => s.has(m.id)); }
     else if (cat === 'fav') { const s = store.favSet(); l = l.filter((m) => s.has(m.id)); }
     else if (cat !== 'all') l = l.filter((m) => m.cat === cat);
     const f = tokens(filter);
@@ -149,8 +183,10 @@ function mountGrid(el, r, app, kind) {
     list = l;
     shown = 0;
     const c = [...specials(), ...cats()].find((x) => x.id === cat);
-    $('#vTitle', el).innerHTML = `${esc(c?.name || '')} <em>${l.length.toLocaleString('nb-NO')}</em>`;
-    $('#vGrid', el).innerHTML = l.length ? '' : `<div class="list-empty">${filter ? 'Ingen treff.' : 'Ingenting her.'}</div>`;
+    // IMDb: tell titler, ikke versjoner (samme film kan ligge der i flere utgaver)
+    const n = cat === 'imdb' && imdbMap ? new Set(l.map((m) => imdbMap.get(m.id))).size : l.length;
+    $('#vTitle', el).innerHTML = `${esc(c?.name || '')} <em>${n.toLocaleString('nb-NO')}</em>`;
+    grid.innerHTML = l.length ? '' : `<div class="list-empty">${filter ? 'Ingen treff.' : cat === 'imdb' ? `Fant ingen av ${isMovies ? 'filmene' : 'seriene'} på IMDb topp 250 hos leverandøren.` : 'Ingenting her.'}</div>`;
     $('#vScroll', el).scrollTop = 0;
     more();
   }
@@ -160,7 +196,7 @@ function mountGrid(el, r, app, kind) {
     const next = list.slice(shown, shown + PAGE);
     shown += next.length;
     const grid = $('#vGrid', el);
-    grid.insertAdjacentHTML('beforeend', next.map((it) => posterHtml(it, kind, true)).join(''));
+    grid.insertAdjacentHTML('beforeend', next.map((it) => posterHtml(it, kind, true, imdbMap?.get(it.id) || null, cat === 'imdb')).join(''));
     grid.querySelectorAll('img[data-src]:not([data-lazy])').forEach((img) => { img.dataset.lazy = '1'; imgIo.observe(img); });
   }
 
@@ -179,6 +215,7 @@ function mountGrid(el, r, app, kind) {
     shell();
     drawCats();
     drawGrid();
+    setTimeout(() => { if (alive) ensureImdb(); }, 1200);
     const open = r.q.get('open');
     if (open && isMovies) { const m = items().find((x) => x.id === open); if (m) openMovie(m, app); }
   })();
@@ -196,13 +233,15 @@ function mountGrid(el, r, app, kind) {
 
 export async function openMovie(m, app) {
   const resume = store.resumeAt(m.id);
+  const top = imdbOf('movies', m.id);
   const favBtn = () => { const on = store.isFav(m.id); return `<button class="btn ${on ? 'is-on' : ''}" data-act="fav" aria-pressed="${on}">${icon('star')}${on ? 'Favoritt' : 'Legg til favoritt'}</button>`; };
   const draw = (info = {}) => `
     <div class="movie-detail">
       <div class="md-poster">${m.poster || info.movie_image ? `<img src="${esc(imgUrl(posterUrl(info.movie_image || m.poster, 500)))}" alt="" decoding="async">` : ''}</div>
       <div class="md-body">
         <h2>${esc(info.name || m.name)}</h2>
-        <p class="md-meta">${[info.releasedate?.slice(0, 4), info.genre, info.duration?.replace(/^0?(\d+):(\d+):\d+$/, (_, h, mm) => `${Number(h)} t ${Number(mm)} min`), m.rating ? `${m.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
+        <p class="md-meta">${[info.releasedate?.slice(0, 4), info.genre, info.duration?.replace(/^0?(\d+):(\d+):\d+$/, (_, h, mm) => `${Number(h)} t ${Number(mm)} min`), top ? '' : m.rating ? `${m.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
+        ${top ? `<p class="md-imdb"><b>Nr. ${top.n}</b> på IMDb topp 250<span class="dot-sep"></span>IMDb ${rating1(top.r)} / 10</p>` : ''}
         <p class="md-plot">${esc(info.plot || info.description || (app.lib.kind === 'xtream' ? 'Henter beskrivelse …' : ''))}</p>
         ${info.cast ? `<p class="md-cast"><b>Medvirkende</b> ${esc(info.cast)}</p>` : ''}
         ${info.director ? `<p class="md-cast"><b>Regi</b> ${esc(info.director)}</p>` : ''}
@@ -304,6 +343,7 @@ function mountShow(el, r, app) {
       el.querySelectorAll('[data-season]').forEach((b) => b.setAttribute('aria-selected', String(Number(b.dataset.season) === season)));
     };
 
+    const top = imdbOf('series', s.id);
     el.innerHTML = `
       <div class="show">
         <a class="back" href="#/series">${icon('back')}Serier</a>
@@ -311,7 +351,8 @@ function mountShow(el, r, app) {
           <div class="show-poster">${s.poster ? `<img src="${esc(imgUrl(posterUrl(s.poster, 500)))}" alt="" decoding="async">` : ''}</div>
           <div class="show-body">
             <h1>${esc(s.name)}</h1>
-            <p class="md-meta">${[s.year || info.releaseDate?.slice(0, 4), s.genre || info.genre, `${s.seasons.length} sesong${s.seasons.length === 1 ? '' : 'er'}`, s.rating ? `${s.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
+            <p class="md-meta">${[s.year || info.releaseDate?.slice(0, 4), s.genre || info.genre, `${s.seasons.length} sesong${s.seasons.length === 1 ? '' : 'er'}`, top ? '' : s.rating ? `${s.rating.toFixed(1)} / 10` : ''].filter(Boolean).map(esc).join('<span class="dot-sep"></span>')}</p>
+            ${top ? `<p class="md-imdb"><b>Nr. ${top.n}</b> på IMDb topp 250<span class="dot-sep"></span>IMDb ${rating1(top.r)} / 10</p>` : ''}
             <p class="md-plot">${esc(s.plot || info.plot || '')}</p>
             <div class="row-actions">
               ${firstEp ? `<button class="btn btn-primary" data-ep="${esc(target.id)}">${icon('play')}${esc(label)}</button>` : ''}

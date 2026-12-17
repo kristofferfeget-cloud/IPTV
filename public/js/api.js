@@ -46,6 +46,7 @@ export const api = {
   adminStatus: () => req('GET', '/api/admin/status'),
   introGet: (g, s, season, ep) => req('GET', `/api/intro?g=${encodeURIComponent(g)}&s=${encodeURIComponent(s)}&season=${encodeURIComponent(season)}&ep=${encodeURIComponent(ep)}`),
   introSend: (body) => req('POST', '/api/intro', body),
+  imdbTop: () => req('GET', '/api/imdb/top'),
   crests: (names, sport, comp) => req('GET', `/api/crests?${names.map((n) => `t=${encodeURIComponent(n)}`).join('&')}&sp=${encodeURIComponent(sport || '')}&c=${encodeURIComponent(comp || '')}`),
   adminLinks: () => req('GET', '/api/admin/links'),
   adminLinkCreate: (user, label, tv) => req('POST', '/api/admin/links', { user, label, tv }),
