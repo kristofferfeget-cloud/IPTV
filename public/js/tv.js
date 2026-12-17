@@ -207,11 +207,17 @@ function focusView(tries = 0) {
 function startTyping(el) {
   el.readOnly = false;
   delete el.dataset.tvro;
-  el.blur(); el.focus();
+  // blur/focus får TV-en til å åpne tastaturet. Den blur-en skal ikke låse feltet igjen (se focusout under):
+  // det var derfor søkefeltet ikke tok imot tekst på TV-en.
+  el.dataset.tvrefocus = '1';
+  el.blur();
+  delete el.dataset.tvrefocus;
+  el.focus();
   try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* ok */ }
 }
 document.addEventListener('focusout', (e) => {
   const el = e.target;
+  if (el.dataset?.tvrefocus) return;
   if (el.matches?.(TEXT_INPUT) && el.dataset.tvedit) { delete el.dataset.tvedit; el.readOnly = true; el.dataset.tvro = '1'; }
 }, true);
 
@@ -310,7 +316,11 @@ function onKey(e) {
   const handled = () => { e.preventDefault(); e.stopImmediatePropagation(); };
 
   // skjermtastaturet: Ferdig går videre til innholdet under, Avbryt lukker
-  if (code === K.IME_DONE) { handled(); t.blur?.(); move('down', t); return; }
+  if (code === K.IME_DONE) {
+    handled();
+    setTimeout(() => { t.dispatchEvent(new CustomEvent('tvdone')); t.blur?.(); move('down', t); }, 60);
+    return;
+  }
   if (code === K.IME_CANCEL) { handled(); t.blur?.(); return; }
   const editing = typing && !t.readOnly;
 

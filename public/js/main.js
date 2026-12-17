@@ -175,6 +175,8 @@ function renderShell() {
     if (current?.name === 'search') { history.replaceState(null, '', hash); route(); } else location.hash = hash;
   }, 220);
   q.addEventListener('input', runSearch);
+  // Ferdig på TV-ens skjermtastatur: søk med en gang
+  q.addEventListener('tvdone', () => { runSearch(); });
   q.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); runSearch(); }
     if (e.key === 'ArrowDown' && current?.name === 'search') { e.preventDefault(); $('#view .hit button, #view [data-play]')?.focus(); }
