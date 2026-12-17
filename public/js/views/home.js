@@ -1,12 +1,13 @@
 // Hjem: direkte sport som scorebugs, det som starter snart, sist sett og favoritter
 import { store } from '../store.js';
 import { esc, hm, logo, pct, left, until, isSport, matchParts, HOUR, teamColor } from '../util.js';
+import { rankSport } from '../sportrank.js';
 
 function bug(entry) {
   const { prog: p, channels } = entry;
   const ch = channels[0];
   const mp = matchParts(p.t, p.cat);
-  const comp = mp?.comp || p.sub || p.cat.split(',')[0] || '';
+  const comp = entry.comp || mp?.comp || p.sub || p.cat.split(',')[0] || '';
   return `
     <button class="bug ${mp ? 'is-match' : ''}" data-play="${esc(ch.id)}" data-epg="${esc(entry.epgId)}" data-s="${p.s}">
       <span class="bug-comp">${esc(comp)}</span>
@@ -30,7 +31,7 @@ function soonRow(entry) {
         <span class="soon-time"><b>${hm(p.s)}</b><small>${esc(until(p.s))}</small></span>
         <span class="soon-main">
           <span class="soon-title">${mp ? `${esc(mp.home)} <span class="vs">mot</span> ${esc(mp.away)}` : esc(p.t)}</span>
-          <span class="soon-sub">${esc(mp?.comp || p.sub || p.cat)}</span>
+          <span class="soon-sub">${esc(entry.comp || mp?.comp || p.sub || p.cat)}</span>
         </span>
         <span class="soon-ch">${logo(channels[0], 'logo-sm')}<span>${esc(channels[0].name)}</span></span>
       </button>
@@ -58,11 +59,9 @@ export function mount(el, r, app) {
     const now = Date.now();
     let liveSport = [], soon = [];
     if (ready) {
-      // samme sending på flere kanaler (HD/FHD) vises én gang
-      liveSport = epg.liveNow(now).filter((x) => isSport(x.prog, x.channels[0]));
-      liveSport.sort((a, b) => (matchParts(b.prog.t, b.prog.cat) ? 1 : 0) - (matchParts(a.prog.t, a.prog.cat) ? 1 : 0) || a.prog.s - b.prog.s);
-      liveSport = liveSport.slice(0, 18);
-      soon = epg.upcoming(6 * HOUR, now).filter((x) => isSport(x.prog, x.channels[0])).slice(0, 12);
+      // samme kamp på flere kanaler blir ett kort; norske kanaler og de store turneringene først
+      liveSport = rankSport(epg.liveNow(now).filter((x) => isSport(x.prog, x.channels[0]))).slice(0, 18);
+      soon = rankSport(epg.upcoming(6 * HOUR, now).filter((x) => isSport(x.prog, x.channels[0])), { byTime: true }).slice(0, 12);
     }
     shown = [...liveSport, ...soon];
     const recents = store.recents().map((id) => lib.byId.get(id)).filter(Boolean).slice(0, 12);

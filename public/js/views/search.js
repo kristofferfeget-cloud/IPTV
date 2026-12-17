@@ -1,5 +1,6 @@
 // Søk i hele TV-guiden (kamper, programmer), kanaler, filmer og serier
 import { esc, hm, logo, pct, left, until, tokens, highlight, matchParts, isSport, dayLabel, imgUrl, icon } from '../util.js';
+import { sortChannelsNo } from '../sportrank.js';
 
 const FILTERS = [['all', 'Alt'], ['live', 'Direkte nå'], ['sport', 'Sport']];
 
@@ -106,7 +107,8 @@ export function mount(el, r, app) {
     try {
       const res = app.epg?.status === 'ready' ? await app.epg.search(q) : [];
       if (my !== token) return;
-      hits = res;
+      // samme sending på norsk kanal spilles først
+      hits = res.map((h) => ({ ...h, channels: sortChannelsNo(h.channels) }));
     } catch { hits = []; }
     draw('done');
   }

@@ -5,6 +5,7 @@ IPTV-spiller for nettleseren. Støtter **Xtream Codes** og **M3U-lenker**, med T
 ## Hva den gjør
 
 - **Hjem:** sport som går akkurat nå, det som starter de neste timene, sist sett og favoritter.
+  Kampene sorteres med de store turneringene først (Premier League, Champions League, Europa/Conference League, FA-cupen, ligacupen, VM, EM, Nations League, Eliteserien), deretter annen fotball, andre kamper og annen sport. Reprise, studio og høydepunkter havner sist. Går samme kamp på flere kanaler, vises den som ett kort med den norske kanalen først (det er den som spilles); de andre ligger under «+N».
 - **Direkte:** kategorier, kanaler med nå-program og fremdrift, spiller med programinfo og «senere på kanalen». Pil opp/ned bytter kanal.
 - **TV-guide:** rutenett for i dag og de neste dagene, med rød nå-linje. HD/FHD-varianter av samme kanal slås sammen.
 - **Søk:** skriv et lag eller en turnering, og få treff i hele guiden: «Direkte nå» først, deretter per dag, med knapp rett til kanalen.
