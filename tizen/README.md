@@ -44,19 +44,27 @@ TV-en skal nå stå i listen.
 Samsung-TV-er kjører bare apper som er signert med et Samsung-sertifikat som kjenner akkurat din TV.
 
 1. Åpne **Certificate Manager** i Tizen Studio og trykk **+**.
-2. Velg **Samsung**, deretter **TV**, og gi profilen et navn, for eksempel `sendetid`.
+2. Velg **Samsung**, deretter **TV**, og gi profilen et navn, for eksempel `kjtv`.
 3. Lag et nytt forfattersertifikat (Author) og logg inn med Samsung-kontoen din når du blir spurt.
 4. Ved distributørsertifikatet (Distributor) beholder du standardvalgene. Pass på at TV-en din står i listen over enheter (DUID). Er TV-en koblet til i steg 3, legges den til automatisk.
 
 ### 5. Bygg og installer appen
 
-Åpne et terminalvindu i denne `tizen`-mappen og kjør:
+Åpne et terminalvindu i denne `tizen`-mappen og kjør (bytt ut navnet på profilen hvis du kalte den noe annet enn `kjtv`):
 
-    tizen package -t wgt -s sendetid
+    tizen package -t wgt -s kjtv -- .
     sdb connect <TV-ens IP-adresse>
-    tizen install -n "KJ TV.wgt" -t <navnet på TV-en fra «sdb devices»>
+    sdb devices
+    tizen install -n "<filen som slutter på .wgt>" -t <navnet på TV-en fra sdb devices>
 
-`tizen` og `sdb` ligger i `tizen-studio/tools/ide/bin` og `tizen-studio/tools`. Står de ikke i stien din, skriver du hele stien.
+Første kommando lager en `.wgt`-fil i mappen. Den heter typisk `KJ TV.wgt`.
+
+På Windows ligger programmene her, hvis kommandoene ikke blir funnet:
+
+    C:\tizen-studio\tools\ide\bin\tizen.bat
+    C:\tizen-studio\tools\sdb.exe
+
+På Mac og Linux ligger de i `~/tizen-studio/tools/ide/bin/tizen` og `~/tizen-studio/tools/sdb`.
 
 KJ TV ligger nå under Apps på TV-en. Hold OK inne på appen for å flytte den fremover i menyen.
 
