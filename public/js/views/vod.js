@@ -19,15 +19,18 @@ export const favMetaOf = (it, kind) => ({ kind: kind === 'movies' || kind === 'm
 
 // lazy: bildet hentes først når plakaten nærmer seg skjermen
 // top: oppføringen på IMDb topp 250 (viser IMDb-karakteren, og plassen når rank er sann)
-export function posterHtml(it, kind, lazy = false, top = null, rank = false) {
+// versions: flere utgaver av samme tittel (IMDb-listen) – plakaten åpner da en velger
+export function posterHtml(it, kind, { lazy = false, top = null, rank = false, title = '', versions = 1 } = {}) {
   const resume = kind === 'movies' ? store.resumeAt(it.id) : 0;
   const fav = store.isFav(it.id);
   const src = it.poster ? esc(imgUrl(posterUrl(it.poster))) : '';
+  const name = title || it.name;
+  const open = versions > 1 && top ? `data-group="${top.n}"` : `data-open="${esc(it.id)}"`;
   return `
     <div class="poster" data-id="${esc(it.id)}">
-      <button class="poster-open" data-open="${esc(it.id)}">
-        <span class="poster-img">${src ? `<img ${lazy ? `data-src="${src}"` : `src="${src}"`} alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(it.name)}</b>${top && rank ? `<b class="poster-rank" aria-label="Nummer ${top.n} på IMDb topp 250">${top.n}</b>` : ''}</span>
-        <span class="poster-name">${esc(it.name)}</span>
+      <button class="poster-open" ${open}>
+        <span class="poster-img">${src ? `<img ${lazy ? `data-src="${src}"` : `src="${src}"`} alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}<b class="poster-fallback">${esc(name)}</b>${top && rank ? `<b class="poster-rank" aria-label="Nummer ${top.n} på IMDb topp 250">${top.n}</b>` : ''}${versions > 1 ? `<span class="poster-versions">${versions} utgaver</span>` : ''}</span>
+        <span class="poster-name">${esc(name)}</span>
       </button>
       ${top ? `<span class="poster-rating is-imdb" title="IMDb-karakter"><i>IMDb</i>${rating1(top.r)}</span>` : it.rating ? `<span class="poster-rating">${it.rating.toFixed(1)}</span>` : ''}
       ${resume ? '<span class="poster-resume" title="Påbegynt"></span>' : ''}
@@ -47,6 +50,7 @@ function mountGrid(el, r, app, kind) {
   let imgIo = null;
   let imdbMap;            // undefined: ikke sjekket ennå, null: listen er ikke klar, Map: funnet
   let imdbWait = null;
+  let imdbGroups = new Map(); // plass på listen → { top, rep, versions }
   let alive = true;
 
   el.innerHTML = `<div class="vod-loading"><span class="loader-line"><i></i></span><p>Henter ${isMovies ? 'filmer' : 'serier'} …</p></div>`;
@@ -129,6 +133,8 @@ function mountGrid(el, r, app, kind) {
         drawCats();
         return;
       }
+      const g = e.target.closest('[data-group]');
+      if (g) { const grp = imdbGroups.get(Number(g.dataset.group)); if (grp) chooseVersion(grp); return; }
       const p = e.target.closest('[data-open]');
       if (!p) return;
       const it = items().find((x) => x.id === p.dataset.open);
@@ -173,8 +179,29 @@ function mountGrid(el, r, app, kind) {
         imdbMap = undefined;
         return;
       }
+      // én plakat per tittel; alle utgavene ligger bak den
       const map = imdbMap;
-      l = items().filter((m) => map.has(m.id)).sort((a, b) => map.get(a.id).n - map.get(b.id).n || a.name.localeCompare(b.name, 'nb'));
+      imdbGroups = new Map();
+      for (const m of items()) {
+        const top = map.get(m.id);
+        if (!top) continue;
+        if (!imdbGroups.has(top.n)) imdbGroups.set(top.n, { top, versions: [] });
+        imdbGroups.get(top.n).versions.push(m);
+      }
+      const f = tokens(filter);
+      l = [...imdbGroups.values()].sort((a, b) => a.top.n - b.top.n).map((g) => {
+        // plakaten: en utgave med bilde og kortest navn (minst pynt som «EN -» og «4K»)
+        g.rep = g.versions.slice().sort((a, b) => (b.poster ? 1 : 0) - (a.poster ? 1 : 0) || a.name.length - b.name.length)[0];
+        g.title = `${g.top.t}${g.top.y ? ` (${g.top.y})` : ''}`;
+        return g;
+      }).filter((g) => !f.length || f.every((t) => normName({ name: g.title }).includes(t) || g.versions.some((m) => normName(m).includes(t))));
+      list = l;
+      shown = 0;
+      $('#vTitle', el).innerHTML = `IMDb topp 250 <em>${l.length.toLocaleString('nb-NO')}</em>`;
+      grid.innerHTML = l.length ? '' : `<div class="list-empty">${filter ? 'Ingen treff.' : `Fant ingen av ${isMovies ? 'filmene' : 'seriene'} på IMDb topp 250 hos leverandøren.`}</div>`;
+      $('#vScroll', el).scrollTop = 0;
+      more();
+      return;
     } else if (cat === 'continue') { const s = store.resumeIds(); l = l.filter((m) => s.has(m.id)); }
     else if (cat === 'fav') { const s = store.favSet(); l = l.filter((m) => s.has(m.id)); }
     else if (cat !== 'all') l = l.filter((m) => m.cat === cat);
@@ -183,12 +210,50 @@ function mountGrid(el, r, app, kind) {
     list = l;
     shown = 0;
     const c = [...specials(), ...cats()].find((x) => x.id === cat);
-    // IMDb: tell titler, ikke versjoner (samme film kan ligge der i flere utgaver)
-    const n = cat === 'imdb' && imdbMap ? new Set(l.map((m) => imdbMap.get(m.id))).size : l.length;
-    $('#vTitle', el).innerHTML = `${esc(c?.name || '')} <em>${n.toLocaleString('nb-NO')}</em>`;
-    grid.innerHTML = l.length ? '' : `<div class="list-empty">${filter ? 'Ingen treff.' : cat === 'imdb' ? `Fant ingen av ${isMovies ? 'filmene' : 'seriene'} på IMDb topp 250 hos leverandøren.` : 'Ingenting her.'}</div>`;
+    $('#vTitle', el).innerHTML = `${esc(c?.name || '')} <em>${l.length.toLocaleString('nb-NO')}</em>`;
+    grid.innerHTML = l.length ? '' : `<div class="list-empty">${filter ? 'Ingen treff.' : 'Ingenting her.'}</div>`;
     $('#vScroll', el).scrollTop = 0;
     more();
+  }
+
+  // flere utgaver av samme tittel: velg hvilken
+  const QUALITY = [[/\b(4k|uhd|2160p?)\b/i, '4K'], [/\b(fhd|1080p?)\b/i, 'Full HD'], [/\bhd\b|\b720p?\b/i, 'HD'], [/\bhdr|dolby vision|\bdv\b/i, 'HDR'],
+    [/norsk tale|\bno[\s-]?dub|\(no\)|\bnorsk\b/i, 'Norsk tale'], [/multi[\s-]?sub/i, 'Flere undertekster'], [/extended|director'?s cut|uncut/i, 'Lengre versjon']];
+  function chooseVersion(g) {
+    const catName = new Map(cats().map((c) => [c.id, c.name]));
+    const vs = g.versions.slice().sort((a, b) => (isMovies ? (store.resumeAt(b.id) ? 1 : 0) - (store.resumeAt(a.id) ? 1 : 0) : 0) || a.name.localeCompare(b.name, 'nb'));
+    const poster = g.rep.poster ? `<img src="${esc(imgUrl(posterUrl(g.rep.poster)))}" alt="" decoding="async">` : '';
+    const rows = vs.map((m) => {
+      const tags = QUALITY.filter(([re]) => re.test(m.name)).map(([, t]) => t);
+      const res = isMovies ? store.resumeAt(m.id) : 0;
+      const meta = [catName.get(m.cat), ...tags, res ? `Påbegynt, ${clock(res)} inn` : ''].filter(Boolean);
+      return `<li><button class="vs-item" data-pick="${esc(m.id)}">
+        <span class="vs-text"><span class="vs-name">${esc(m.name)}</span><span class="vs-meta">${meta.map(esc).join('<span class="dot-sep"></span>')}</span></span>
+        ${icon('play')}
+      </button></li>`;
+    }).join('');
+    app.modal(`
+      <div class="vs-head">
+        <div class="vs-poster">${poster}</div>
+        <div class="vs-intro">
+          <p class="md-imdb"><b>Nr. ${g.top.n}</b> på IMDb topp 250<span class="dot-sep"></span>IMDb ${rating1(g.top.r)} / 10</p>
+          <h2>${esc(g.top.t)}${g.top.y ? ` <span class="vs-year">${g.top.y}</span>` : ''}</h2>
+          <p class="vs-lead">${vs.length} utgaver hos leverandøren. Velg den du vil se.</p>
+        </div>
+      </div>
+      <ul class="vs-list">${rows}</ul>`, {
+      className: 'modal-versions',
+      onMount: (box, close) => {
+        box.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-pick]');
+          if (!b) return;
+          const it = items().find((x) => x.id === b.dataset.pick);
+          if (!it) return;
+          close();
+          if (isMovies) openMovie(it, app); else app.go(`#/show/${encodeURIComponent(it.id)}`);
+        });
+      },
+    });
   }
 
   function more() {
@@ -196,7 +261,9 @@ function mountGrid(el, r, app, kind) {
     const next = list.slice(shown, shown + PAGE);
     shown += next.length;
     const grid = $('#vGrid', el);
-    grid.insertAdjacentHTML('beforeend', next.map((it) => posterHtml(it, kind, true, imdbMap?.get(it.id) || null, cat === 'imdb')).join(''));
+    grid.insertAdjacentHTML('beforeend', next.map((it) => (it.versions
+      ? posterHtml(it.rep, kind, { lazy: true, top: it.top, rank: true, title: it.title, versions: it.versions.length })
+      : posterHtml(it, kind, { lazy: true, top: imdbMap?.get(it.id) || null }))).join(''));
     grid.querySelectorAll('img[data-src]:not([data-lazy])').forEach((img) => { img.dataset.lazy = '1'; imgIo.observe(img); });
   }
 

@@ -663,6 +663,23 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
   font-size: 46px; line-height: .95; font-weight: 900; font-stretch: 62%; color: var(--amber);
   text-shadow: 0 2px 2px rgba(0, 0, 0, .55), 0 4px 18px rgba(0, 0, 0, .75);
 }
+/* flere utgaver bak samme IMDb-plakat */
+.poster-versions { position: absolute; right: 7px; bottom: 7px; padding: 3px 8px 4px; border-radius: 999px; background: rgba(10, 22, 27, .86); border: 1px solid rgba(237, 230, 214, .2); color: var(--text); font-size: 12px; font-weight: 700; line-height: 1.2; }
+.modal-versions { width: min(100%, 640px); }
+.vs-head { display: grid; grid-template-columns: 96px 1fr; gap: 18px; align-items: end; }
+.vs-poster { width: 96px; height: 144px; border-radius: 10px; overflow: hidden; background: var(--raised); }
+.vs-poster img { width: 100%; height: 100%; object-fit: cover; }
+.vs-intro h2 { font-size: 26px; line-height: 1.1; font-weight: 760; }
+.vs-year { color: var(--muted); font-weight: 500; }
+.vs-intro .md-imdb { margin: 0 0 6px; }
+.vs-lead { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.vs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.vs-item { width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); color: var(--text); text-align: left; cursor: pointer; }
+.vs-item:hover, .vs-item:focus { background: var(--raised); border-color: rgba(255, 181, 71, .55); outline: none; }
+.vs-item svg { width: 20px; height: 20px; color: var(--amber); }
+.vs-text { display: grid; gap: 3px; min-width: 0; }
+.vs-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-meta { display: flex; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 13px; }
 .md-imdb { margin: -4px 0 14px; color: var(--muted); font-size: 15px; }
 .md-imdb b { color: var(--amber); font-weight: 800; }
 .poster-resume { position: absolute; left: 8px; top: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 3px rgba(10, 22, 27, .7); }
