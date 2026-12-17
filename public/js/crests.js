@@ -1,5 +1,5 @@
 // Lagslogoer og lagsfarger til kampkortene.
-// Logoene hentes via vår egen server (/crest/…), så fargene kan leses ut av bildet når ESPN bare oppgir svart eller hvitt.
+// Logoene hentes via vår egen server (/crest/…), så fargene kan leses ut av bildet når klubbfargene mangler eller er svart/hvitt.
 import { api } from './api.js';
 import { esc, norm } from './util.js';
 
@@ -10,7 +10,7 @@ const listeners = new Set();
 let timer = 0;
 let notifyTimer = 0;
 
-// ---------- hvilken idrett (ESPN har fotball, NHL, NBA og NFL) ----------
+// ---------- hvilken idrett (logoregisteret har bare fotball; andre idretter får skjold med forbokstaver) ----------
 export function sportOf(prog, comp = '') {
   const t = `${prog?.cat || ''} ${comp} ${prog?.t || ''}`;
   if (/håndball|handball|volleyball|bandy|rugby|cricket|futsal|innebandy|floorball/i.test(t)) return 'x';
@@ -30,7 +30,7 @@ function notify() {
 }
 
 export function want(name, sport, comp) {
-  if (!name || sport === 'x') return;
+  if (!name || (sport && sport !== 'soccer')) return;
   const k = keyOf(name, sport);
   if (info.has(k) || pending.has(k)) return;
   pending.set(k, { name, sport, comp });

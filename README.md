@@ -6,7 +6,7 @@ IPTV-spiller for nettleseren. Støtter **Xtream Codes** og **M3U-lenker**, med T
 
 - **Hjem:** sport som går akkurat nå, det som starter de neste timene, sist sett og favoritter.
   Kampene sorteres med de store turneringene først (Premier League, Champions League, Europa/Conference League, FA-cupen, ligacupen, VM, EM, Nations League, Eliteserien), deretter annen fotball, andre kamper og annen sport. Reprise, studio og høydepunkter havner sist. Går samme kamp på flere kanaler, vises den som ett kort med den norske kanalen først (det er den som spilles); de andre ligger under «+N».
-  Kampene vises med lagslogoene mot hverandre i lagenes farger, og den største kampen får et dobbelt så bredt kort. Logoer og draktfarger hentes fra ESPN sitt åpne lagsregister (fotball i de store ligaene og landslag, NHL, NBA, NFL), oppdateres hvert tredje døgn og mellomlagres i `DATA_DIR/crests`. Lag som ikke finnes der, får et skjold med forbokstavene. Sett `CRESTS=off` for å slå det av.
+  Kampene vises med lagslogoene mot hverandre i lagenes farger, og den største kampen får et dobbelt så bredt kort. Logoer og klubbfarger hentes fra football-data.org med en gratis personlig nøkkel i `FOOTBALL_DATA_TOKEN` (Premier League, Championship, Champions League, La Liga, Serie A, Bundesliga, Ligue 1, Eredivisie, Portugal, Brasil, VM og EM). Lagslistene fornyes hvert tredje døgn og mellomlagres i `DATA_DIR/crests`. Uten nøkkel, og for lag og idretter som ikke finnes der, får lagene et skjold med forbokstavene i en fast farge.
 - **Direkte:** kategorier, kanaler med nå-program og fremdrift, spiller med programinfo og «senere på kanalen». Pil opp/ned bytter kanal.
 - **TV-guide:** rutenett for i dag og de neste dagene, med rød nå-linje. HD/FHD-varianter av samme kanal slås sammen.
 - **Søk:** skriv et lag eller en turnering, og få treff i hele guiden: «Direkte nå» først, deretter per dag, med knapp rett til kanalen.
@@ -29,6 +29,7 @@ Under Innstillinger finnes en tilkoblingstest. Den prøver kanallisten og en kan
 |---|---|
 | `USERS` | Brukere og startpassord: `Kristoffer:passord1,Thomas:passord2,Pappa hjemme:passord3`. Navn kan ha mellomrom; adressen blir da `/pappa-hjemme`. Uten denne er appen åpen for alle (bare til lokal bruk). |
 | `USERS_EXTRA` | Flere brukere i samme format. Kommer i tillegg til `USERS`, så du slipper å skrive den om. |
+| `FOOTBALL_DATA_TOKEN` | Gratis nøkkel fra football-data.org (registrer deg på football-data.org/client/register). Gir lagslogoer og klubbfarger på kampkortene. |
 | `ADMIN_USERS` | Hvem som får adminsiden, for eksempel `Kristoffer`. |
 | `ADMIN_LINES` | Leverandørlinjene som vises på adminsiden: `Linje 1\|http://server\|brukernavn\|passord;Linje 2\|…`. Hemmelig, så den skal bare ligge på Railway. Linjer som brukerne har lagret, vises også. |
 | `SESSION_SECRET` | Tilfeldig streng for innloggingscookies. Lages automatisk og lagres på volumet hvis den mangler. |

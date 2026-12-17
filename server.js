@@ -380,7 +380,11 @@ const server = http.createServer(async (req, res) => {
       if (!req.user) throw new HttpError(401, 'Logg inn først');
       const img = await crests.image(decodeURIComponent(pathname.slice(7))).catch(() => null);
       if (!img) throw new HttpError(404, 'Fant ikke logoen');
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': img.buf.length, 'Cache-Control': 'private, max-age=2592000' });
+      res.writeHead(200, {
+        'Content-Type': img.type, 'Content-Length': img.buf.length, 'Cache-Control': 'private, max-age=2592000',
+        // SVG fra en annen kilde skal aldri kunne kjøre skript på vår adresse
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'X-Content-Type-Options': 'nosniff',
+      });
       return res.end(req.method === 'HEAD' ? undefined : img.buf);
     }
     if (pathname.startsWith('/stream/') || pathname.startsWith('/transcode/')) {
