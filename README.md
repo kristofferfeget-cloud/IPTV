@@ -30,6 +30,7 @@ Under Innstillinger finnes en tilkoblingstest. Den prøver kanallisten og en kan
 | `USERS` | Brukere og startpassord: `Kristoffer:passord1,Thomas:passord2,Pappa hjemme:passord3`. Navn kan ha mellomrom; adressen blir da `/pappa-hjemme`. Uten denne er appen åpen for alle (bare til lokal bruk). |
 | `USERS_EXTRA` | Flere brukere i samme format. Kommer i tillegg til `USERS`, så du slipper å skrive den om. |
 | `FOOTBALL_DATA_TOKEN` | Gratis nøkkel fra football-data.org (registrer deg på football-data.org/client/register). Gir lagslogoer og klubbfarger på kampkortene. |
+| `IMDB` | Sett til `off` for å slå av IMDb topp 250. Listene regnes ut én gang i uka fra IMDbs åpne datasett (personlig, ikke-kommersiell bruk) og lagres i `DATA_DIR/imdb`. |
 | `ADMIN_USERS` | Hvem som får adminsiden, for eksempel `Kristoffer`. |
 | `ADMIN_LINES` | Leverandørlinjene som vises på adminsiden: `Linje 1\|http://server\|brukernavn\|passord;Linje 2\|…`. Hemmelig, så den skal bare ligge på Railway. Linjer som brukerne har lagret, vises også. |
 | `SESSION_SECRET` | Tilfeldig streng for innloggingscookies. Lages automatisk og lagres på volumet hvis den mangler. |
