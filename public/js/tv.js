@@ -1,6 +1,7 @@
 // TV-modus: styring med fjernkontroll og visning for TV-skjerm (10 fot unna).
 // Slås på automatisk på Samsung Tizen, LG webOS og lignende, eller med ?tv=1.
 import { $ } from './util.js';
+import { initSaver, showSaverNow } from './saver.js';
 
 // Tastekoder fra fjernkontroller (Tizen/webOS) og vanlige tastaturer
 const K = {
@@ -423,6 +424,8 @@ function registerTizenKeys() {
 export function initTv(theApp) {
   app = theApp;
   registerTizenKeys();
+  initSaver(theApp);
+  if (/[?&]skjermsparer=1/.test(location.search)) setTimeout(showSaverNow, 1500); // til testing
   document.documentElement.classList.add('tv');
   fit();
   window.addEventListener('resize', fit);

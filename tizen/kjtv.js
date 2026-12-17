@@ -11,6 +11,18 @@ try {
   }
 } catch (e) {}
 
+// TV-ens skjermsparer kom midt i filmer (OLED-TV-er har den alltid på). Den kan bare slås av herfra,
+// fra appen på TV-en: nettsiden får ikke bruke Samsungs funksjoner. KJ TV viser sin egen skjermsparer
+// i menyene når ingenting spilles, så skjermen er beskyttet likevel.
+function skjermsparerAv(ferdig) {
+  var gjort = false;
+  var videre = function () { if (!gjort) { gjort = true; ferdig(); } };
+  setTimeout(videre, 1500);
+  try {
+    webapis.appcommon.setScreenSaver(webapis.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_OFF, videre, videre);
+  } catch (e) { videre(); }
+}
+
 var $ = function (id) { return document.getElementById(id); };
 
 function koble() {
@@ -24,7 +36,7 @@ function koble() {
   fetch(base + '/api/config', { mode: 'no-cors', cache: 'no-store' }).then(function () {
     if (ferdig) return;
     ferdig = true; clearTimeout(tidsavbrudd);
-    location.replace(ADRESSE);
+    skjermsparerAv(function () { location.replace(ADRESSE); });
   }, function () {
     if (ferdig) return;
     ferdig = true; clearTimeout(tidsavbrudd);

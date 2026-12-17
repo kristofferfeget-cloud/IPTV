@@ -1025,3 +1025,12 @@ html.tv, html.tv body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+
+/* ---------- egen skjermsparer på TV (OLED): helt svart, klokken flytter seg ---------- */
+.saver { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 10000; background: #000; cursor: none; }
+.sv-box { position: absolute; left: 40%; top: 40%; display: grid; justify-items: start; opacity: 0; transition: opacity 1.1s ease; color: rgba(237, 230, 214, .62); }
+.sv-box .brand-mark { width: 2.6vw; height: 2.6vw; margin-bottom: 1.2vw; opacity: .7; }
+.sv-time { font-size: 7vw; line-height: .95; font-weight: 300; font-stretch: 70%; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.sv-date { margin-top: .6vw; font-size: 1.5vw; font-weight: 500; }
+.sv-hint { margin-top: 1.6vw; font-size: 1vw; opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .sv-box { transition: none; } }

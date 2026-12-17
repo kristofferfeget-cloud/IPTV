@@ -4,6 +4,8 @@ Denne mappen er en liten Samsung-app (Tizen). Den åpner KJ TV-nettsiden i fulls
 
 Selve spilleren ligger fortsatt på nettsiden. Når nettsiden oppdateres, får TV-appen endringene automatisk. Du trenger bare å installere appen én gang.
 
+Unntaket er selve app-skallet (filene i denne mappen). Versjon 1.0.1 slår av TV-ens skjermsparer, som ellers kom midt i filmer på OLED-TV-er. Har du en eldre versjon installert, bytter du ut filene i prosjektet og kjører steg 5 på nytt. KJ TV viser da sin egen skjermsparer i menyene når ingenting spilles på fem minutter, så skjermen er beskyttet likevel.
+
 ## Raskeste vei: TV-ens nettleser
 
 Vil du prøve før du installerer noe, åpner du nettleseren («Internet») på TV-en og går til
