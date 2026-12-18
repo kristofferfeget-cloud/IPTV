@@ -135,6 +135,7 @@ export class Player extends EventTarget {
   // ---------- offentlig ----------
   play(item) {
     this.stopEngines();
+    this.formatTried = false;
     clearTimeout(this.scrubTimer); this.scrubSt = null; this.el.classList.remove('is-scrubbing');
     this.item = item;
     this.attempts = this.buildAttempts(item.candidates || []);
@@ -563,6 +564,13 @@ export class Player extends EventTarget {
       return this.showError();
     }
     if (LIMIT_CODES.has(code)) {
+      // Noen leverandører gir denne koden når linjen ikke tillater formatet (f.eks. bare HLS):
+      // prøv det andre formatet via serveren én gang før vi tror at linjen er opptatt
+      if (!this.attempt?.direct && !this.attempt?.transcode && !this.formatTried) {
+        const eng = this.attempt?.engine;
+        const o = this.attempts.findIndex((x, i) => i > this.idx && !x.direct && !x.transcode && x.engine !== eng);
+        if (o > 0) { this.formatTried = true; this.idx = o - 1; return this.next(); }
+      }
       // linjen er opptatt: prøv samme kanal på en annen innlogging hos samme leverandør
       const alts = this.item.alternates || [];
       if (this.altIdx < alts.length) {
@@ -572,6 +580,7 @@ export class Player extends EventTarget {
         this.attempts = this.buildAttempts(next.candidates);
         this.idx = -1;
         this.limitTries = 0;
+        this.formatTried = false;
         return this.next();
       }
       // alle linjene er prøvd: ett nytt forsøk (forrige tilkobling kan henge igjen), så tydelig beskjed
@@ -587,9 +596,11 @@ export class Player extends EventTarget {
           this.retryTimer = setTimeout(() => { if (token === this.token) this.start(a); }, 3000);
           return;
         }
-        this.lastReason = `Alle de ${alts.length + 1} linjene dine er i bruk akkurat nå (kode ${code})`;
-        this.lastHint = 'Stopp avspillingen på en annen skjerm, eller legg inn flere innlogginger under Innstillinger, og trykk Prøv igjen.';
-        return this.showError();
+        this.lastReason = `Ingen av de ${alts.length + 1} linjene dine slapp gjennom (kode ${code})`;
+        this.lastHint = 'Enten er linjene i bruk på andre skjermer, eller så avviser leverandøren avspilling via serveren. Sjekker hos leverandøren …';
+        this.showError();
+        this.explainLimit(code);
+        return;
       }
       // ofte teller leverandøren forrige tilkobling noen sekunder til: vent og prøv samme kilde igjen
       this.limitTries++;
@@ -655,7 +666,7 @@ export class Player extends EventTarget {
     const { active, max } = st;
     span.textContent = active >= max
       ? `Leverandøren melder at ${active} av ${max} strøm${max === 1 ? '' : 'mer'} er i bruk akkurat nå, så kontoen brukes et annet sted (for eksempel på TV-en). Stopp avspillingen der, eller vent til den er ferdig, og trykk Prøv igjen.`
-      : `Leverandøren melder at bare ${active} av ${max} strøm${max === 1 ? '' : 'mer'} er i bruk, men nekter likevel (kode ${code}). Da låser den sannsynligvis kontoen til én IP-adresse eller én type app. Dette må leverandøren svare på.`;
+      : `Linjen er ikke i bruk (${active} av ${max} strøm${max === 1 ? '' : 'mer'} ifølge leverandøren), men leverandøren avviser likevel strømmer som går via KJ TV-serveren (kode ${code}). Linjen er trolig låst til én IP-adresse eller internettleverandør, for eksempel der den først ble brukt. Be leverandøren nullstille eller fjerne IP-/ISP-låsen på linjen.`;
   }
 
   showError() {

@@ -38,6 +38,8 @@ epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 subs.setSubsDir(path.join(DATA_DIR, 'subs'));
 intro.setIntroDir(path.join(DATA_DIR, 'intro'));
 crests.setCrestDir(path.join(DATA_DIR, 'crests'));
+// linjetest ved oppstart: skrives til loggen (til feilsøking av linjer leverandøren avviser)
+if (ADMIN_LINES.length) setTimeout(() => admin.probe({ lines: ADMIN_LINES, users: users.all() }).catch((e) => console.log('[linjetest] feilet:', e.message)), 20_000).unref();
 imdb.setImdbDir(path.join(DATA_DIR, 'imdb'));
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -218,6 +220,11 @@ const routes = {
     if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');
     send(req, res, 200, await admin.status({ lines: ADMIN_LINES, users: users.all() }));
   },
+  // test alle linjene fra serveren (innlogging, tillatte formater, hva leverandøren svarer på en strøm)
+  'POST /api/admin/probe': async (req, res) => {
+    if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');
+    send(req, res, 200, { lines: await admin.probe({ lines: ADMIN_LINES, users: users.all() }) });
+  },
 
   // ?since=<versjon>: svarer bare med versjonen hvis ingenting er endret (billig å spørre ofte)
   'GET /api/me/data': async (req, res) => {
@@ -312,7 +319,9 @@ routes['POST /api/diag/log'] = async (req, res) => {
   const clean = (v) => String(v ?? '').replace(/[^\w .:/()+-]/g, '').slice(0, 80);
   const rows = (Array.isArray(body.results) ? body.results : [body]).slice(0, 20)
     .map((r) => `${clean(r.test)}=${clean(r.status)}${r.error ? `(${clean(r.error)})` : ''}`);
-  console.log(`[diag] ${req.user} ${clean(body.kind)} ${rows.join('  ')}`);
+  const ua = String(req.headers['user-agent'] || '');
+  const dev = `${admin.deviceName(ua)}${/Chrome\/(\d+)/.test(ua) ? ` c${ua.match(/Chrome\/(\d+)/)[1]}` : ''}${/webOS\.TV-(\d+)/i.test(ua) ? ` webOS ${ua.match(/webOS\.TV-(\d+)/i)[1]}` : ''}`;
+  console.log(`[diag] ${req.user} (${dev}) ${clean(body.kind)} ${rows.join('  ')}`);
   if (body.kind === 'play') {
     const r = Array.isArray(body.results) ? body.results[0] || {} : body;
     const test = clean(r.test);
