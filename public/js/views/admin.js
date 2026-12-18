@@ -89,11 +89,12 @@ export function mount(el, r, app) {
       <div class="adm-part" id="admLive"></div>
       <section class="adm-sec" id="admAssign" hidden>
         <h2>Gi en linje til en bruker</h2>
-        <p class="adm-help">Legger linjen inn som spilleliste hos brukeren, så ingen trenger å skrive inn brukernavn og passord på TV-en.</p>
+        <p class="adm-help">Legger linjen inn som spilleliste hos brukeren, så ingen trenger å skrive inn brukernavn og passord på TV-en. Med «Erstatt» fjernes brukerens andre linjer, så to steder ikke deler samme linje.</p>
         <form class="link-form" id="assignForm">
           <select name="line" aria-label="Linje"></select>
           <select name="user" aria-label="Bruker">${(app.config.users || []).map((n) => `<option>${esc(n)}</option>`).join('')}</select>
-          <button class="btn btn-primary" type="submit">${icon('plus')}<span>Legg til</span></button>
+          <label class="assign-replace"><input type="checkbox" name="replace" checked> Erstatt linjen brukeren har i dag</label>
+          <button class="btn btn-primary" type="submit">${icon('plus')}<span>Gi linjen</span></button>
         </form>
       </section>
       <section class="adm-sec" id="admLinks">
@@ -184,8 +185,8 @@ export function mount(el, r, app) {
     const btn = f.querySelector('[type="submit"]');
     btn.disabled = true;
     try {
-      await api.adminAssign(f.line.value, f.user.value);
-      app.toast(`${f.line.selectedOptions[0].textContent.replace(/ \(.*$/, '')} er lagt inn hos ${f.user.value}`);
+      await api.adminAssign(f.line.value, f.user.value, f.replace.checked);
+      app.toast(`${f.user.value} bruker nå ${f.line.selectedOptions[0].textContent.replace(/ \(.*$/, '')}`);
       load();
     } catch (err2) { app.toast(err2.message, 'error'); }
     btn.disabled = false;

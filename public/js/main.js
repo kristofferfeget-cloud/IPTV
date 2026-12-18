@@ -430,6 +430,14 @@ function wirePlayer() {
     const on = store.toggleFav(t.id, t.meta);
     app.toast(on ? `${t.meta.name} er lagt til i favoritter` : `${t.meta.name} er fjernet fra favoritter`);
   });
+  // linjen ble byttet fra en annen skjerm eller på adminsiden: bytt her også (men ikke midt i en avspilling)
+  store.onChange((w, remote) => {
+    if (w !== 'profiles' || !remote) return;
+    const a = store.active, cur = app.lib?.profile;
+    if (!a || !cur || (a.id === cur.id && a.username === cur.username && a.server === cur.server)) return;
+    const swap = () => { if (!app.player?.active) startActive(); else setTimeout(swap, 30_000); };
+    swap();
+  });
   store.onChange((w) => {
     if (w !== 'favs') return;
     const t = favTarget(app.playing);

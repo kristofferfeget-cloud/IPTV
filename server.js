@@ -113,6 +113,48 @@ function normalizeServer(raw) {
 }
 
 // ---------- API ----------
+// Gi en bruker en av linjene i ADMIN_LINES. replace: fjern brukerens andre linjer hos samme leverandør
+// (ellers kan spilleren falle tilbake til dem når linjen er opptatt, og to steder deler da linje).
+function giveLine(key, l, replace) {
+  const server = (/^https?:\/\//i.test(l.server) ? l.server : `http://${l.server}`).replace(/\/+$/, '');
+  const data = users.getData(key) || {};
+  data.profiles = Array.isArray(data.profiles) ? data.profiles : [];
+  const host = (s) => { try { return new URL(/^https?:\/\//i.test(s) ? s : `http://${s}`).host.toLowerCase(); } catch { return ''; } };
+  const same = (p) => p.kind === 'xtream' && host(p.server) === host(server);
+  const has = data.profiles.find((p) => same(p) && p.username === l.username);
+  if (has && !replace) return 'har';
+  if (replace) {
+    const others = data.profiles.filter((p) => same(p) && p.username !== l.username);
+    if (has && !others.length && data.activeId === has.id) return 'uendret';
+    data.profiles = data.profiles.filter((p) => !others.includes(p));
+  }
+  let id = has?.id;
+  if (!has) {
+    id = crypto.randomUUID();
+    data.profiles.push({ id, createdAt: Date.now(), name: l.label, kind: 'xtream', server, username: l.username, password: l.password });
+  }
+  if (replace || !data.activeId || !data.profiles.some((p) => p.id === data.activeId)) data.activeId = id;
+  users.setData(key, data);
+  return 'ok';
+}
+
+// Engangs-bytte av linje fra Railway: LINE_ASSIGN="Pappa hjemme=Linje 2;…". Kjøres én gang per verdi
+// (husket i DATA_DIR), så et senere bytte på adminsiden ikke blir overstyrt ved omstart.
+(function lineAssignOnce() {
+  const spec = String(process.env.LINE_ASSIGN || '').trim();
+  if (!spec) return;
+  const mark = path.join(DATA_DIR, 'line-assign-done.txt');
+  try { if (fs.readFileSync(mark, 'utf8') === spec) return; } catch { /* ikke kjørt */ }
+  for (const part of spec.split(';').map((x) => x.trim()).filter(Boolean)) {
+    const [who, label] = part.split('=').map((x) => x.trim());
+    const key = userKey(who);
+    const l = ADMIN_LINES.find((x) => x.label.toLowerCase() === String(label).toLowerCase());
+    if (!users.get(key) || !l) { console.log(`[linjebytte] hoppet over «${part}»: ukjent bruker eller linje`); continue; }
+    console.log(`[linjebytte] ${nameOf(key)} → ${l.label}: ${giveLine(key, l, true)}`);
+  }
+  try { fs.writeFileSync(mark, spec); } catch (e) { console.log('[linjebytte] kunne ikke huske at det er gjort:', e.message); }
+})();
+
 const routes = {
   'GET /api/config': async (req, res) => {
     const key = currentUser(req);
@@ -189,23 +231,14 @@ const routes = {
   // legg en av linjene i ADMIN_LINES inn som spilleliste hos en bruker (slipper å skrive den inn på TV-en)
   'POST /api/admin/assign': async (req, res) => {
     if (!isAdmin(req.user)) throw new HttpError(403, 'Bare for administrator');
-    const { line, user } = await readJson(req, 5_000);
+    const { line, user, replace } = await readJson(req, 5_000);
     const l = ADMIN_LINES.find((x) => x.username === line);
     const key = userKey(user);
     if (!l) throw new HttpError(400, 'Ukjent linje');
     if (!users.get(key)) throw new HttpError(400, 'Ukjent bruker');
-    const server = (/^https?:\/\//i.test(l.server) ? l.server : `http://${l.server}`).replace(/\/+$/, '');
-    const data = users.getData(key) || {};
-    data.profiles = Array.isArray(data.profiles) ? data.profiles : [];
-    const host = (s) => { try { return new URL(s).host.toLowerCase(); } catch { return ''; } };
-    if (data.profiles.some((p) => p.kind === 'xtream' && p.username === l.username && host(p.server) === host(server))) {
-      throw new HttpError(409, `${nameOf(key)} har allerede ${l.label}`);
-    }
-    const id = crypto.randomUUID();
-    data.profiles.push({ id, createdAt: Date.now(), name: l.label, kind: 'xtream', server, username: l.username, password: l.password });
-    if (!data.activeId || !data.profiles.some((p) => p.id === data.activeId)) data.activeId = id;
-    users.setData(key, data);
-    admin.logEvent({ user: nameOf(req.user), level: 'info', text: `La ${l.label} inn hos ${nameOf(key)}` });
+    const r = giveLine(key, l, !!replace);
+    if (r === 'har') throw new HttpError(409, `${nameOf(key)} har allerede ${l.label}`);
+    admin.logEvent({ user: nameOf(req.user), level: 'info', text: `${replace ? 'Byttet til' : 'La'} ${l.label} ${replace ? 'for' : 'inn hos'} ${nameOf(key)}` });
     send(req, res, 200, { ok: true });
   },
   'POST /api/admin/links': async (req, res) => {

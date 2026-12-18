@@ -63,7 +63,7 @@ function adopt(data, newRev) {
   rev = newRev;
   for (const fn of ops) { try { fn(); } catch { /* hopp over */ } }
   const after = snapshot();
-  for (const k of Object.keys(after)) if (after[k] !== before[k]) listeners.forEach((fn) => fn(k));
+  for (const k of Object.keys(after)) if (after[k] !== before[k]) listeners.forEach((fn) => fn(k, true)); // true: endret et annet sted
 }
 
 const pushNow = async () => {

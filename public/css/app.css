@@ -962,6 +962,7 @@ body:has(.gate), body:has(.connecting), body:has(.fatal) { overflow: auto; }
 .ev-error .ev-text, .ev-warn .ev-text { color: #FF8A80; }
 .ev-ok .ev-text { color: var(--muted); }
 .adm-help { color: var(--muted); font-size: 14px; max-width: 70ch; }
+.assign-replace { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
 .link-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .link-form select, .link-form input[type="text"] { height: 42px; padding: 0 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; }
 .link-form input[type="text"] { flex: 1 1 220px; min-width: 0; }
