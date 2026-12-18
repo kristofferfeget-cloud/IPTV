@@ -38,8 +38,6 @@ epg.setEpgDir(path.join(DATA_DIR, 'epg'));
 subs.setSubsDir(path.join(DATA_DIR, 'subs'));
 intro.setIntroDir(path.join(DATA_DIR, 'intro'));
 crests.setCrestDir(path.join(DATA_DIR, 'crests'));
-// linjetest ved oppstart: skrives til loggen (til feilsøking av linjer leverandøren avviser)
-if (ADMIN_LINES.length) setTimeout(() => admin.probe({ lines: ADMIN_LINES, users: users.all() }).catch((e) => console.log('[linjetest] feilet:', e.message)), 20_000).unref();
 imdb.setImdbDir(path.join(DATA_DIR, 'imdb'));
 
 const PUBLIC = path.join(__dirname, 'public');
